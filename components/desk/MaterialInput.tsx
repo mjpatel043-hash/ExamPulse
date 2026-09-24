@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState } from "react";
 import { GTU_SAMPLE_NOTES } from "@/lib/gtu-samples";
 import { GTUSampleNote } from "@/lib/types";
 
@@ -18,48 +18,14 @@ export const MaterialInput: React.FC<MaterialInputProps> = ({
   isLoading,
 }) => {
   const [activeTab, setActiveTab] = useState<"paste" | "upload" | "link">("paste");
-  const [fileUploading, setFileUploading] = useState(false);
-  const [uploadError, setUploadError] = useState("");
-  const [uploadSuccess, setUploadSuccess] = useState("");
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadedFileName, setUploadedFileName] = useState("");
 
   const wordCount = rawMaterial.trim() ? rawMaterial.trim().split(/\s+/).length : 0;
   const charCount = rawMaterial.length;
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setFileUploading(true);
-    setUploadError("");
-    setUploadSuccess("");
-
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const res = await fetch("/api/pdf-extract", {
-        method: "POST",
-        body: formData,
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to extract text from document");
-      }
-
-      onChangeMaterial(data.extractedText);
-      setUploadSuccess(`Extracted ${data.wordCount} words from "${file.name}"!`);
-      // Switch back to editor tab so student sees their notes!
-      setTimeout(() => {
-        setActiveTab("paste");
-      }, 700);
-    } catch (err: any) {
-      setUploadError(err.message || "Failed to parse file");
-    } finally {
-      setFileUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
+  const handleClearNotes = () => {
+    onChangeMaterial("");
+    setUploadedFileName("");
   };
 
   return (
@@ -85,7 +51,7 @@ export const MaterialInput: React.FC<MaterialInputProps> = ({
               : "bg-paper-300/80 dark:bg-chalkboard-border text-ink-faded dark:text-chalkboard-dim hover:bg-paper-200"
           }`}
         >
-          📑 2. Upload Document (PDF, Word, PPT)
+          📑 2. Upload Document (Locked)
         </button>
 
         <button
@@ -111,12 +77,17 @@ export const MaterialInput: React.FC<MaterialInputProps> = ({
                 <span className="text-xs font-mono font-normal text-ink-faded dark:text-chalkboard-dim">
                   ({wordCount} words / {charCount} chars)
                 </span>
+                {uploadedFileName && (
+                  <span className="text-xs font-mono px-2 py-0.5 rounded bg-highlighter text-ink border border-ink/40">
+                    📄 {uploadedFileName}
+                  </span>
+                )}
               </label>
 
               {rawMaterial.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => onChangeMaterial("")}
+                  onClick={handleClearNotes}
                   className="text-xs font-mono text-redpen hover:underline"
                 >
                   Clear Notes ✕
@@ -139,7 +110,7 @@ CHAPTER 1: FUNDAMENTALS OF AI PRODUCTS
               className="w-full font-mono text-xs sm:text-sm leading-relaxed p-4 border-2 border-ink/80 dark:border-chalkboard-border bg-paper-50 dark:bg-chalkboard-bg text-ink dark:text-chalkboard-white rounded shadow-inner focus:outline-none focus:ring-2 focus:ring-redpen dark:focus:ring-chalkboard-yellow transition-all"
             />
 
-            {/* Quick-Pick GTU Samples (including user's Mid-Sem AI Product Design Syllabus) */}
+            {/* Quick-Pick GTU Samples */}
             <div className="mt-4 pt-3 border-t border-dashed border-ink/30 dark:border-chalkboard-border">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-mono font-bold uppercase text-ink dark:text-chalkboard-dim flex items-center gap-1.5">
@@ -156,7 +127,10 @@ CHAPTER 1: FUNDAMENTALS OF AI PRODUCTS
                   <button
                     key={sample.id}
                     type="button"
-                    onClick={() => onSelectSample(sample)}
+                    onClick={() => {
+                      setUploadedFileName("");
+                      onSelectSample(sample);
+                    }}
                     className="text-left p-2.5 rounded border border-ink/60 dark:border-chalkboard-border bg-paper-200/90 dark:bg-chalkboard-bg hover:bg-highlighter dark:hover:bg-chalkboard-border transition-all hover:scale-[1.02] shadow-hard-sm group"
                   >
                     <div className="flex items-center justify-between text-[11px] font-mono text-ink-faded dark:text-chalkboard-dim mb-1">
@@ -176,69 +150,27 @@ CHAPTER 1: FUNDAMENTALS OF AI PRODUCTS
           </div>
         )}
 
-        {/* TAB 2: UNIVERSAL DOCUMENT UPLOAD (PDF, PPT, WORD, DOCX) */}
+        {/* TAB 2: UPLOAD DOCUMENT (LOCKED — COMING SOON) */}
         {activeTab === "upload" && (
-          <div className="py-6 px-4">
-            <div className="max-w-xl mx-auto text-center border-2 border-dashed border-ink/60 dark:border-chalkboard-border p-6 rounded-md bg-paper-50 dark:bg-chalkboard-bg">
-              <div className="text-4xl mb-2">📁</div>
-              <h3 className="font-serif text-lg sm:text-xl font-bold text-ink dark:text-chalkboard-white mb-1">
-                Upload Any College Study File
-              </h3>
-              <p className="text-xs font-sans text-ink-faded dark:text-chalkboard-dim mb-4 leading-relaxed max-w-md mx-auto">
-                Read files just like ChatGPT: supports <strong>PDF (.pdf)</strong>, <strong>PowerPoint (.pptx, .ppt)</strong>, <strong>Word (.docx, .doc)</strong>, and <strong>Text (.txt, .md)</strong>.
-              </p>
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,.docx,.pptx,.ppt,.doc,.txt,.md,.rtf"
-                onChange={handleFileUpload}
-                disabled={fileUploading}
-                className="hidden"
-                id="doc-upload-input"
-              />
-
-              <label
-                htmlFor="doc-upload-input"
-                className={`inline-flex items-center gap-2 cursor-pointer font-mono text-xs font-bold px-5 py-3 rounded border-2 border-ink dark:border-chalkboard-border shadow-hard transition-all ${
-                  fileUploading
-                    ? "bg-paper-300 text-ink-faded cursor-wait"
-                    : "bg-highlighter text-ink hover:scale-105 active:scale-95"
-                }`}
-              >
-                {fileUploading ? (
-                  <span className="flex items-center gap-2">
-                    <span className="w-3.5 h-3.5 border-2 border-ink border-t-transparent rounded-full animate-spin"></span>
-                    <span>Reading & Decompressing Document...</span>
-                  </span>
-                ) : (
-                  <span>Choose PDF / Word / PPT File →</span>
-                )}
-              </label>
-
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[11px] font-mono text-ink-faded dark:text-chalkboard-dim">
-                <span className="px-2 py-0.5 rounded bg-paper-200 dark:bg-chalkboard-surface border border-ink/30">
-                  .PDF (Chrome & Handouts)
-                </span>
-                <span className="px-2 py-0.5 rounded bg-paper-200 dark:bg-chalkboard-surface border border-ink/30">
-                  .PPTX (Slides)
-                </span>
-                <span className="px-2 py-0.5 rounded bg-paper-200 dark:bg-chalkboard-surface border border-ink/30">
-                  .DOCX (Word)
-                </span>
+          <div className="py-8 px-4 text-center">
+            <div className="max-w-md mx-auto relative border-2 border-dashed border-redpen/60 bg-redpen-light/30 dark:bg-chalkboard-bg p-6 rounded-md">
+              <div className="rubber-stamp mb-3 rotate-[-3deg] text-xs">
+                COMING SOON — LOCKED
               </div>
-
-              {uploadSuccess && (
-                <div className="mt-3 p-2.5 text-xs font-mono text-ink bg-highlighter border border-ink rounded">
-                  ✓ {uploadSuccess}
-                </div>
-              )}
-
-              {uploadError && (
-                <div className="mt-3 p-2.5 text-xs font-mono text-redpen bg-redpen-light border border-redpen rounded text-left">
-                  ⚠️ {uploadError}
-                </div>
-              )}
+              <div className="text-4xl mb-2">📁</div>
+              <h3 className="font-serif text-lg font-bold text-ink dark:text-chalkboard-white mb-2">
+                Document File Upload (PDF, Word, PPT)
+              </h3>
+              <p className="text-xs font-sans text-ink-faded dark:text-chalkboard-dim mb-4 leading-relaxed">
+                Direct file upload is currently locked for maintenance. Please paste your textbook notes, chapter text, or syllabus directly into <strong>Tab 1 (Paste Notes)</strong> for instant sprint revision!
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab("paste")}
+                className="font-mono text-xs font-bold px-4 py-2.5 rounded border-2 border-ink bg-highlighter text-ink shadow-hard-sm hover:scale-105 active:scale-95 transition-all"
+              >
+                ← Go to 1. Paste Notes
+              </button>
             </div>
           </div>
         )}

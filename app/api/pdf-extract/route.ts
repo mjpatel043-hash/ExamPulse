@@ -1,64 +1,38 @@
 import { NextRequest, NextResponse } from "next/server";
-import { execFile } from "child_process";
-import fs from "fs";
-import path from "path";
-import os from "os";
+import { getFileExtension, sanitizeFileName, validateFileMetadata } from "@/lib/file-validator";
+import { extractTextFromBuffer } from "@/lib/text-extractor";
 
-function runNodeWorker(filePath: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const workerScript = path.join(process.cwd(), "lib", "extract-worker.js");
-    const nodeBin = process.execPath || "node";
-
-    execFile(
-      nodeBin,
-      [workerScript, filePath],
-      { maxBuffer: 10 * 1024 * 1024, timeout: 15000 },
-      (err, stdout, stderr) => {
-        if (err) {
-          console.error("Worker error:", err, stderr);
-          return reject(err);
-        }
-        resolve(stdout || "");
-      }
-    );
-  });
-}
+export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  let tempFilePath = "";
   try {
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
 
     if (!file) {
-      return NextResponse.json({ error: "No file provided for upload." }, { status: 400 });
+      return NextResponse.json(
+        { error: "No file provided for upload." },
+        { status: 400 }
+      );
     }
 
-    const filename = file.name || "document.pdf";
+    const filename = sanitizeFileName(file.name || "document.pdf");
+    const ext = getFileExtension(filename);
+
+    const check = validateFileMetadata(filename, file.size);
+    if (!check.valid) {
+      return NextResponse.json(
+        { error: check.error || "File type is not supported." },
+        { status: 400 }
+      );
+    }
+
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    // Save to temp file with original extension so worker knows format
-    const tempDir = os.tmpdir();
-    const uniqueName = `sprint_upload_${Date.now()}_${path.basename(filename)}`;
-    tempFilePath = path.join(tempDir, uniqueName);
-    fs.writeFileSync(tempFilePath, buffer);
+    const extraction = await extractTextFromBuffer(buffer, ext, filename);
 
-    // Run isolated worker
-    let extractedText = await runNodeWorker(tempFilePath);
-
-    // Clean up extracted text
-    extractedText = (extractedText || "")
-      .replace(/--\s*\d+\s+of\s+\d+\s*--/gi, "")
-      .replace(/\r\n/g, "\n")
-      .replace(/[ \t]+/g, " ")
-      .replace(/\n\s*\n\s*\n+/g, "\n\n")
-      .trim();
-
-    const words = extractedText.split(/\s+/).filter((w) => w.length > 0);
-    const nonNumberWords = words.filter((w) => !/^\d+$/.test(w));
-
-    if (nonNumberWords.length < 8 || extractedText.length < 25) {
+    if (!extraction.hasText || extraction.wordCount < 5) {
       return NextResponse.json(
         {
           error:
@@ -71,9 +45,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       filename,
-      extractedText,
-      wordCount: words.length,
-      fileType: filename.split(".").pop() || "doc",
+      extractedText: extraction.text,
+      wordCount: extraction.wordCount,
+      fileType: ext || "doc",
     });
   } catch (err: any) {
     console.error("Universal Document Extract Route Error:", err);
@@ -81,15 +55,9 @@ export async function POST(req: NextRequest) {
       {
         error:
           "Unable to read this file. You can copy the text directly and paste it into Tab 1 (Paste Notes)!",
-        details: err?.message,
+        details: err?.message || String(err),
       },
       { status: 500 }
     );
-  } finally {
-    if (tempFilePath && fs.existsSync(tempFilePath)) {
-      try {
-        fs.unlinkSync(tempFilePath);
-      } catch {}
-    }
   }
 }

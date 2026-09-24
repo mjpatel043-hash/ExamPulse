@@ -58,15 +58,8 @@ export default function SprintNotesApp() {
       setQuestions(savedSession.questions);
       setQuizResponses(savedSession.quizResponses || {});
       setIsWeakReSprint(savedSession.isWeakReSprint || false);
-
-      // Determine appropriate stage
-      if (savedSession.score) {
-        setStage("results");
-      } else if (Object.keys(savedSession.quizResponses || {}).length > 0) {
-        setStage("quiz");
-      } else {
-        setStage("revision");
-      }
+      // Always keep home page first (Tab 1) on load
+      setStage("input");
     }
   }, []);
 
@@ -302,6 +295,34 @@ export default function SprintNotesApp() {
                 Paste your notes or try one of the GTU Semester 4 sample notes below.
               </p>
             </div>
+
+            {/* Active Session Notice (if user generated cards before) */}
+            {topics.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-md border-2 border-ink bg-highlighter/60 dark:bg-chalkboard-surface shadow-hard-sm">
+                <div className="flex items-center gap-2">
+                  <span className="text-base">⚡</span>
+                  <span className="text-xs font-mono font-bold text-ink dark:text-chalkboard-white">
+                    You have an active revision sprint ready ({topics.length} topics • {selectedDuration}m).
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStage("revision")}
+                    className="text-xs font-mono font-bold px-3 py-1.5 rounded border border-ink bg-highlighter text-ink shadow-sm hover:scale-105 active:scale-95 transition-all"
+                  >
+                    View Revision Cards →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetDesk}
+                    className="text-xs font-mono text-redpen hover:underline px-2 py-1"
+                  >
+                    Reset & Start Fresh ✕
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Material Ingestion Card */}
             <MaterialInput

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { RevisionTopic } from "@/lib/types";
-import { speakTopic, stopSpeaking, playCardSlide } from "@/lib/audio";
+import { speakTopic, stopSpeaking } from "@/lib/audio";
 
 interface TopicCardProps {
   topic: RevisionTopic;
@@ -36,9 +36,10 @@ export const TopicCard: React.FC<TopicCardProps> = ({
       setIsSpeakingThis(false);
     } else {
       setIsSpeakingThis(true);
+      const examplesSpeech = topic.examples && topic.examples.length > 0 ? "Examples include: " + topic.examples.join(". ") : "";
       speakTopic(
         topic.topic,
-        topic.definition,
+        topic.definition + (examplesSpeech ? ". " + examplesSpeech : ""),
         topic.remember_this,
         topic.reality_check,
         () => setIsSpeakingThis(false)
@@ -123,20 +124,61 @@ export const TopicCard: React.FC<TopicCardProps> = ({
         </svg>
       </div>
 
-      {/* 1. Key Definition (1-2 lines) */}
-      <div className="mb-4 p-3 rounded bg-highlighter/30 dark:bg-chalkboard-bg border-l-4 border-highlighter-vibrant dark:border-chalkboard-yellow">
+      {/* 1. Complete Definition & Direct Exam Answer */}
+      <div className="mb-4 p-3.5 rounded bg-highlighter/30 dark:bg-chalkboard-bg border-l-4 border-highlighter-vibrant dark:border-chalkboard-yellow">
         <span className="text-[10px] font-mono uppercase font-bold text-ink-faded dark:text-chalkboard-yellow block mb-1">
-          Crisp Definition
+          📖 Complete Answer & Definition
         </span>
         <p className="font-sans text-sm sm:text-base font-medium text-ink dark:text-chalkboard-white leading-relaxed">
           {topic.definition}
         </p>
       </div>
 
-      {/* 2. Key Revision Points */}
+      {/* 2. Visual Architecture & Workflow Diagram */}
+      {topic.diagram && (
+        <div className="mb-4">
+          <div className="flex items-center justify-between text-[10px] font-mono uppercase font-bold text-ink-faded dark:text-chalkboard-dim mb-1.5">
+            <span className="flex items-center gap-1.5">
+              <span>📊</span>
+              <span>Architecture & Process Diagram</span>
+            </span>
+            <span className="text-[10px] lowercase text-ink-faded dark:text-chalkboard-dim">visual structure</span>
+          </div>
+          <pre className="font-mono text-xs sm:text-[13px] leading-snug p-4 rounded-md border-2 border-ink dark:border-chalkboard-border bg-[#181614] text-[#fbf8f0] dark:bg-[#101211] dark:text-chalkboard-yellow overflow-x-auto shadow-inner select-all">
+            <code>{topic.diagram}</code>
+          </pre>
+        </div>
+      )}
+
+      {/* 3. Concrete Real-World Examples & Applications */}
+      {topic.examples && topic.examples.length > 0 && (
+        <div className="mb-4 p-3.5 rounded-md border-2 border-dashed border-ink/40 dark:border-chalkboard-border bg-paper-100/90 dark:bg-chalkboard-bg shadow-sm">
+          <div className="flex items-center gap-1.5 mb-2">
+            <span className="text-sm">📌</span>
+            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-ink dark:text-chalkboard-yellow">
+              Real-World Examples & Applications
+            </span>
+          </div>
+          <ul className="space-y-1.5">
+            {topic.examples.map((ex, i) => (
+              <li
+                key={i}
+                className="text-xs sm:text-sm font-sans text-ink dark:text-chalkboard-white flex items-start gap-2 leading-relaxed"
+              >
+                <span className="text-pencilblue dark:text-chalkboard-yellow font-bold mt-0.5 shrink-0">
+                  ★
+                </span>
+                <span>{ex}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* 4. Key Revision / Marking Scheme Points */}
       <div className="mb-4">
         <span className="text-[10px] font-mono uppercase font-bold text-ink-faded dark:text-chalkboard-dim block mb-1.5">
-          Exam Cheat Points
+          Exam Cheat Points (Full Marks Checklist)
         </span>
         <ul className="space-y-1.5">
           {topic.key_points.map((pt, i) => (
@@ -153,12 +195,12 @@ export const TopicCard: React.FC<TopicCardProps> = ({
         </ul>
       </div>
 
-      {/* 3. Formula or Working Code Snippet (if present) */}
+      {/* 5. Formula or Working Code Snippet (if present) */}
       {topic.formula_or_code && (
         <div className="mb-4">
           <div className="flex items-center justify-between text-[10px] font-mono uppercase font-bold text-ink-faded dark:text-chalkboard-dim mb-1">
             <span>Formula / Code Snippet</span>
-            <span className="text-[10px] lowercase text-ink-faded dark:text-chalkboard-dim">syntax: IT Sem 4/5</span>
+            <span className="text-[10px] lowercase text-ink-faded dark:text-chalkboard-dim">syntax / snippet</span>
           </div>
           <pre className="font-mono text-xs p-3.5 rounded border border-ink/80 dark:border-chalkboard-border bg-[#1e1c1a] text-[#f8f6f0] overflow-x-auto leading-relaxed shadow-inner">
             <code>{topic.formula_or_code}</code>
@@ -166,7 +208,7 @@ export const TopicCard: React.FC<TopicCardProps> = ({
         </div>
       )}
 
-      {/* 4. "Remember This" Line (Highlighter Stripe / Memory Trick) */}
+      {/* 6. "Remember This" Line (Highlighter Stripe / Memory Trick) */}
       {topic.remember_this && (
         <div className="mb-4 p-3 rounded border-2 border-dashed border-ink/40 dark:border-chalkboard-yellow/40 bg-highlighter/60 dark:bg-chalkboard-bg/80">
           <div className="flex items-center gap-1.5 mb-1">
@@ -181,7 +223,7 @@ export const TopicCard: React.FC<TopicCardProps> = ({
         </div>
       )}
 
-      {/* 5. Real-World Reality Check (Software Engineering Insight) */}
+      {/* 7. Real-World Reality Check (Software Engineering Insight) */}
       {topic.reality_check && (
         <div className="mb-4 p-3 rounded border-2 border-pencilblue/50 dark:border-blue-400/40 bg-pencilblue-light/40 dark:bg-chalkboard-bg">
           <div className="flex items-center gap-1.5 mb-1">
@@ -196,7 +238,7 @@ export const TopicCard: React.FC<TopicCardProps> = ({
         </div>
       )}
 
-      {/* 6. Exam Tip (Teacher Red Pen Note) */}
+      {/* 8. Exam Tip (Teacher Red Pen Note) */}
       {topic.exam_tip && (
         <div className="mb-4 p-2.5 rounded bg-redpen-light/50 dark:bg-redpen/10 border-l-4 border-redpen dark:border-chalkboard-red">
           <div className="flex items-center gap-1.5 text-redpen dark:text-chalkboard-red font-mono text-[11px] font-bold uppercase">
@@ -209,7 +251,7 @@ export const TopicCard: React.FC<TopicCardProps> = ({
         </div>
       )}
 
-      {/* 7. Exact Source Quote Grounding Toggle */}
+      {/* 9. Exact Source Quote Grounding Toggle */}
       <div className="pt-2 border-t border-dashed border-ink/20 dark:border-chalkboard-border flex items-center justify-between no-print">
         <button
           type="button"

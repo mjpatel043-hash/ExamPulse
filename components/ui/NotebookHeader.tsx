@@ -216,10 +216,10 @@ export const NotebookHeader: React.FC<NotebookHeaderProps> = ({
         <div className="fixed inset-0 bg-ink/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
           <div className="bg-paper-100 dark:bg-chalkboard-surface border-2 border-ink dark:border-chalkboard-border p-6 rounded-md shadow-hard max-w-md w-full relative">
             <h3 className="font-serif text-xl font-bold text-ink dark:text-chalkboard-white mb-2">
-              Gemini API Key (Optional)
+              Desk Settings & Optional API Key
             </h3>
             <p className="text-xs font-sans text-ink-faded dark:text-chalkboard-dim mb-4 leading-relaxed">
-              Sprint Notes works out-of-the-box with our built-in GTU study engine. If you want live AI extraction for custom notes without server env, you can enter your Google Gemini API key below.
+              Sprint Notes works out-of-the-box with our high-speed built-in syllabus and textbook extraction engine. You do not need any external account or key. If you have a custom key you wish to connect, you can enter it below.
             </p>
 
             <input
