@@ -67,7 +67,7 @@ export const NotebookHeader: React.FC<NotebookHeaderProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h1 className="font-serif text-2xl sm:text-3xl font-extrabold tracking-tight text-ink dark:text-chalkboard-white leading-none">
-                SPRINT NOTES
+                EXAMPULSE
               </h1>
               <span className="hidden sm:inline-block text-[11px] font-mono uppercase px-2 py-0.5 bg-paper-300 dark:bg-chalkboard-border text-ink dark:text-chalkboard-dim border border-ink/40 rounded">
                 Sem 4/5 Desk
