@@ -11,7 +11,7 @@
 **Crafted for GTU Diploma IT Students (Semester 4/5)**  
 *Turn 200-page syllabus documents into a timed, must-pass revision session with interactive cards, instant audio read-aloud, and self-testing pressure quizzes.*
 
-[⚡ Live Web Demo](https://framework-sizes-euros-became.trycloudflare.com) • [✨ Key Features](#-features) • [🚀 Quick Start](#-quick-start) • [📖 Revision Flow](#-revision-workflow) • [👨‍💻 Author](#-author)
+[⚡ Live Web Demo](https://exam-pulse-lemon.vercel.app) • [✨ Key Features](#-features) • [🚀 Quick Start](#-quick-start) • [📖 Revision Flow](#-revision-workflow) • [👨‍💻 Author](#-author)
 
 </div>
 
@@ -123,10 +123,10 @@ npm start
 ## 🌐 Deploy to Vercel (Free 24/7 Hosting)
 
 1. Fork or push this repository to your GitHub account: `https://github.com/mjpatel043-hash/Exampulse`
-2. Go to [vercel.com](https://vercel.com) and log in with GitHub.
+2. Go to [vercel.com]() and log in with GitHub.
 3. Click **"New Project"** and select **`Exampulse`**.
 4. Click **"Deploy"**!
-5. Your app will be live 24/7 on a URL like `https://exampulse.vercel.app`.
+5. Your app will be live 24/7 on a URL like `https://exam-pulse-lemon.vercel.app`
 
 ---
 
