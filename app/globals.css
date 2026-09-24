@@ -1,0 +1,210 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --paper-bg: #faf7f0;
+  --paper-grid: rgba(30, 28, 26, 0.07);
+  --ink: #1b1a17;
+  --redpen: #dc2626;
+  --highlighter: #fef08a;
+}
+
+.chalkboard {
+  --paper-bg: #17221f;
+  --paper-grid: rgba(255, 255, 255, 0.06);
+  --ink: #f3f4f6;
+  --redpen: #f87171;
+  --highlighter: #fde047;
+}
+
+body {
+  background-color: var(--paper-bg);
+  color: var(--ink);
+  min-height: 100vh;
+  position: relative;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* Authentic Graph Paper Grid */
+.bg-graph-paper {
+  background-color: var(--paper-bg);
+  background-image: 
+    linear-gradient(to right, var(--paper-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--paper-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Lined Paper Pattern for notes */
+.bg-lined-paper {
+  background-color: var(--paper-bg);
+  background-image: repeating-linear-gradient(
+    transparent,
+    transparent 27px,
+    var(--paper-grid) 28px
+  );
+  line-height: 28px;
+}
+
+/* Washi Tape Accent */
+.washi-tape {
+  position: relative;
+}
+.washi-tape::before {
+  content: "";
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-1deg);
+  width: 90px;
+  height: 24px;
+  background: rgba(240, 225, 195, 0.75);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  border-left: 3px dashed rgba(180, 160, 130, 0.4);
+  border-right: 3px dashed rgba(180, 160, 130, 0.4);
+  pointer-events: none;
+  z-index: 10;
+}
+
+.chalkboard .washi-tape::before {
+  background: rgba(80, 105, 95, 0.6);
+  border-left: 3px dashed rgba(120, 150, 135, 0.4);
+  border-right: 3px dashed rgba(120, 150, 135, 0.4);
+}
+
+/* Marker / Highlighter Ribbon */
+.highlight-stripe {
+  background: linear-gradient(104deg, rgba(254, 240, 138, 0) 0.9%, rgba(254, 240, 138, 0.85) 2.4%, rgba(254, 240, 138, 0.75) 98%, rgba(254, 240, 138, 0) 99.5%);
+  padding: 0.15em 0.4em;
+  border-radius: 3px;
+  display: inline;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.chalkboard .highlight-stripe {
+  background: linear-gradient(104deg, rgba(253, 224, 71, 0) 0.9%, rgba(253, 224, 71, 0.3) 2.4%, rgba(253, 224, 71, 0.25) 98%, rgba(253, 224, 71, 0) 99.5%);
+  color: #fef08a;
+}
+
+/* Rubber Stamp Styling */
+.rubber-stamp {
+  display: inline-block;
+  text-transform: uppercase;
+  font-family: var(--font-mono), monospace;
+  font-weight: 800;
+  border: 3.5px solid var(--redpen);
+  color: var(--redpen);
+  padding: 0.35rem 0.85rem;
+  border-radius: 6px;
+  letter-spacing: 0.12em;
+  mask-image: radial-gradient(circle, rgba(0,0,0,1) 70%, rgba(0,0,0,0.8) 100%);
+  user-select: none;
+}
+
+/* Teacher Red Pen Circle / Underline */
+.red-circle {
+  border: 2px solid #dc2626;
+  border-radius: 255px 15px 225px 15px/15px 225px 15px 255px;
+  padding: 0.15rem 0.5rem;
+}
+
+.chalkboard .red-circle {
+  border-color: #f87171;
+}
+
+/* Tear-Off Ticket Edge */
+.ticket-torn-edge {
+  position: relative;
+  background: inherit;
+}
+.ticket-torn-edge::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: radial-gradient(circle, transparent, transparent 50%, inherit 50%, inherit 100%);
+  background-size: 12px 12px;
+}
+
+/* Stamp Thud Animation */
+@keyframes stamp-thud {
+  0% {
+    transform: scale(2.2) rotate(12deg);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(0.92) rotate(-3deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(-2deg);
+    opacity: 0.95;
+  }
+}
+
+.animate-stamp {
+  animation: stamp-thud 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+/* Card slide-in animation like dealt onto desk */
+@keyframes deal-card {
+  0% {
+    transform: translateY(30px) scale(0.96) rotate(-3deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.animate-deal {
+  animation: deal-card 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.04);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.18);
+  border-radius: 4px;
+}
+.chalkboard ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* High-Density 1-Page Cheat Sheet PDF Print Stylesheet */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt !important;
+  }
+  header, footer, button, .no-print {
+    display: none !important;
+  }
+  .bg-graph-paper {
+    background: none !important;
+  }
+  .washi-tape::before {
+    display: none !important;
+  }
+  .animate-deal {
+    animation: none !important;
+    transform: none !important;
+  }
+  .print-page-break {
+    page-break-inside: avoid;
+    break-inside: avoid;
+    margin-bottom: 12pt;
+    border: 1pt solid #000000 !important;
+  }
+}
