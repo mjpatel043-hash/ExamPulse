@@ -11,7 +11,7 @@
 **Crafted for GTU Diploma IT Students (Semester 4/5)**  
 *Turn 200-page syllabus documents into a timed, must-pass revision session with interactive cards, instant audio read-aloud, and self-testing pressure quizzes.*
 
-[✨ Key Features](#-features) • [🚀 Quick Start](#-quick-start) • [🏗️ Architecture](#-architecture) • [🛠️ Tech Stack](#️-tech-stack) • [👨‍💻 Author](#-author)
+[⚡ Live Web Demo](https://exampulse-ten.vercel.app) • [✨ Key Features](#-features) • [🚀 Quick Start](#-quick-start) • [🏗️ Architecture](#-architecture) • [🛠️ Tech Stack](#️-tech-stack) • [👨‍💻 Author](#-author)
 
 </div>
 
@@ -129,7 +129,7 @@ npm start
 2. Go to [vercel.com](https://vercel.com) and log in with GitHub.
 3. Click **"New Project"** and select **`ExamPulse`**.
 4. Click **"Deploy"**!
-5. Your app will be live 24/7 on your assigned Vercel URL.
+5. Your app is live 24/7 on Vercel: [https://exampulse-ten.vercel.app](https://exampulse-ten.vercel.app)
 
 ---
 
