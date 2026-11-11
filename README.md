@@ -146,7 +146,7 @@ npm start
 
 ## 👨‍💻 Author
 
-**MJ Patel**
+**Meet Patel**
 - GitHub: [@mjpatel043-hash](https://github.com/mjpatel043-hash)
 - Email: [mjpatel043@gmail.com](mailto:mjpatel043@gmail.com)
 
