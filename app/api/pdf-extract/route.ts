@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getFileExtension, sanitizeFileName, validateFileMetadata } from "@/lib/file-validator";
+import {
+  getFileExtension,
+  sanitizeFileName,
+  validateFileMetadata,
+  verifyBufferMagicBytes,
+} from "@/lib/file-validator";
 import { extractTextFromBuffer } from "@/lib/text-extractor";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +35,14 @@ export async function POST(req: NextRequest) {
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
+    const magicCheck = verifyBufferMagicBytes(buffer, ext);
+    if (!magicCheck.valid) {
+      return NextResponse.json(
+        { error: magicCheck.error || "File type is not supported." },
+        { status: 400 }
+      );
+    }
+
     const extraction = await extractTextFromBuffer(buffer, ext, filename);
 
     if (!extraction.hasText || extraction.wordCount < 5) {
@@ -55,7 +68,6 @@ export async function POST(req: NextRequest) {
       {
         error:
           "Unable to read this file. You can copy the text directly and paste it into Tab 1 (Paste Notes)!",
-        details: err?.message || String(err),
       },
       { status: 500 }
     );

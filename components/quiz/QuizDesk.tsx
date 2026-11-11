@@ -22,6 +22,28 @@ export const QuizDesk: React.FC<QuizDeskProps> = ({
 
   const currentQ = questions[currentIndex];
 
+  if (!currentQ) {
+    return (
+      <div className="w-full max-w-3xl mx-auto border-2 border-ink dark:border-chalkboard-border bg-paper-50 dark:bg-chalkboard-surface rounded-md p-6 text-center shadow-hard">
+        <h2 className="font-serif text-xl font-bold text-ink dark:text-chalkboard-white mb-2">
+          No Quiz Questions Available
+        </h2>
+        <p className="text-xs font-sans text-ink-faded dark:text-chalkboard-dim mb-4">
+          No quiz questions were generated for this session. Return to your revision cards or try generating a new sprint.
+        </p>
+        {onExitQuiz && (
+          <button
+            type="button"
+            onClick={onExitQuiz}
+            className="font-serif text-sm font-bold px-5 py-2.5 rounded border-2 border-ink bg-highlighter text-ink shadow-hard-sm hover:scale-105 active:scale-95 transition-all"
+          >
+            ← Back to Revision Cards
+          </button>
+        )}
+      </div>
+    );
+  }
+
   const handleSelectOption = (optIndex: number) => {
     if (isAnswerRevealed) return; // Prevent changing after revealing
     setSelectedOption(optIndex);

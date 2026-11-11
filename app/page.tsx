@@ -34,6 +34,8 @@ export default function SprintNotesApp() {
   const [syllabusOrMarks, setSyllabusOrMarks] = useState<string>("");
   const [topics, setTopics] = useState<RevisionTopic[]>([]);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
+  const [fullTopics, setFullTopics] = useState<RevisionTopic[]>([]);
+  const [fullQuestions, setFullQuestions] = useState<QuizQuestion[]>([]);
   const [quizResponses, setQuizResponses] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -56,6 +58,8 @@ export default function SprintNotesApp() {
       setSyllabusOrMarks(savedSession.config.syllabusOrMarks || "");
       setTopics(savedSession.topics);
       setQuestions(savedSession.questions);
+      setFullTopics(savedSession.fullTopics || savedSession.topics);
+      setFullQuestions(savedSession.fullQuestions || savedSession.questions);
       setQuizResponses(savedSession.quizResponses || {});
       setIsWeakReSprint(savedSession.isWeakReSprint || false);
       // Always keep home page first (Tab 1) on load
@@ -85,7 +89,7 @@ export default function SprintNotesApp() {
   // Start Sprint (Invoking Server-side Gemini AI Pipeline)
   const handleStartSprint = async () => {
     if (!rawMaterial.trim() || rawMaterial.trim().length < 30) {
-      setErrorMsg("Please paste some lecture notes or pick a GTU Sem 4 sample subject!");
+      setErrorMsg("Please paste some lecture notes or pick a GTU Sem 4/5 sample subject!");
       return;
     }
 
@@ -111,13 +115,22 @@ export default function SprintNotesApp() {
         }),
       });
 
-      const data = await res.json();
+      const responseText = await res.text();
+      let data: any = {};
+      try {
+        data = responseText ? JSON.parse(responseText) : {};
+      } catch {
+        throw new Error(`Server error (${res.status}). Failed to generate revision sprint.`);
+      }
+
       if (!res.ok) {
         throw new Error(data.error || "Failed to generate revision sprint");
       }
 
       setTopics(data.topics);
       setQuestions(data.questions);
+      setFullTopics(data.topics);
+      setFullQuestions(data.questions);
       setQuizResponses({});
       setIsWeakReSprint(false);
       setStage("revision");
@@ -134,6 +147,8 @@ export default function SprintNotesApp() {
         },
         topics: data.topics,
         questions: data.questions,
+        fullTopics: data.topics,
+        fullQuestions: data.questions,
         quizResponses: {},
         weakTopicNames: [],
         isWeakReSprint: false,
@@ -149,7 +164,23 @@ export default function SprintNotesApp() {
 
   // Card Mastered Toggle
   const handleToggleMastered = (topicId: string) => {
-    setTopics((prev) =>
+    setTopics((prev) => {
+      const updated = prev.map((t) =>
+        t.id === topicId ? { ...t, isMastered: !t.isMastered } : t
+      );
+      const session = getStoredSession();
+      if (session) {
+        session.topics = updated;
+        if (session.fullTopics) {
+          session.fullTopics = session.fullTopics.map((t) =>
+            t.id === topicId ? { ...t, isMastered: !t.isMastered } : t
+          );
+        }
+        saveStoredSession(session);
+      }
+      return updated;
+    });
+    setFullTopics((prev) =>
       prev.map((t) => (t.id === topicId ? { ...t, isMastered: !t.isMastered } : t))
     );
   };
@@ -178,7 +209,7 @@ export default function SprintNotesApp() {
     });
 
     const total = questions.length;
-    const percentage = Math.round((correct / total) * 100);
+    const percentage = total > 0 ? Math.round((correct / total) * 100) : 0;
 
     const session = getStoredSession();
     if (session) {
@@ -204,12 +235,30 @@ export default function SprintNotesApp() {
   // Fix My Weak Topics Loop:
   // Filters to weak topics only, generates a high-intensity re-revision deck & re-quiz
   const handleStartWeakTopicLoop = (weakTopicNames: string[]) => {
-    const weakTopicsFiltered = topics.filter((t) => weakTopicNames.includes(t.topic));
-    const weakQuestionsFiltered = questions.filter((q) => weakTopicNames.includes(q.topic));
-
+    const normalizedWeak = new Set(weakTopicNames.map((n) => n.trim().toLowerCase()));
+    let weakTopicsFiltered = topics.filter((t) => weakTopicNames.includes(t.topic));
     if (weakTopicsFiltered.length === 0) {
+      weakTopicsFiltered = topics.filter((t) =>
+        normalizedWeak.has(t.topic.trim().toLowerCase())
+      );
+    }
+
+    let weakQuestionsFiltered = questions.filter((q) => weakTopicNames.includes(q.topic));
+    if (weakQuestionsFiltered.length === 0) {
+      weakQuestionsFiltered = questions.filter((q) =>
+        normalizedWeak.has(q.topic.trim().toLowerCase())
+      );
+    }
+
+    if (weakTopicsFiltered.length === 0 || weakQuestionsFiltered.length === 0) {
+      setErrorMsg("Could not match missed quiz questions back to topic cards. Try retaking the full sprint.");
       return;
     }
+
+    const baseFullTopics = fullTopics.length > 0 ? fullTopics : topics;
+    const baseFullQuestions = fullQuestions.length > 0 ? fullQuestions : questions;
+    if (fullTopics.length === 0) setFullTopics(baseFullTopics);
+    if (fullQuestions.length === 0) setFullQuestions(baseFullQuestions);
 
     setTopics(weakTopicsFiltered);
     setQuestions(weakQuestionsFiltered);
@@ -220,6 +269,8 @@ export default function SprintNotesApp() {
     // Update active session
     const session = getStoredSession();
     if (session) {
+      session.fullTopics = baseFullTopics;
+      session.fullQuestions = baseFullQuestions;
       session.topics = weakTopicsFiltered;
       session.questions = weakQuestionsFiltered;
       session.quizResponses = {};
@@ -231,8 +282,23 @@ export default function SprintNotesApp() {
 
   // Retake Full Sprint
   const handleRetakeSprint = () => {
+    const restoredTopics = fullTopics.length > 0 ? fullTopics : topics;
+    const restoredQuestions = fullQuestions.length > 0 ? fullQuestions : questions;
+    setTopics(restoredTopics);
+    setQuestions(restoredQuestions);
     setQuizResponses({});
+    setIsWeakReSprint(false);
     setStage("revision");
+
+    const session = getStoredSession();
+    if (session) {
+      session.topics = restoredTopics;
+      session.questions = restoredQuestions;
+      session.quizResponses = {};
+      session.isWeakReSprint = false;
+      delete session.score;
+      saveStoredSession(session);
+    }
   };
 
   // Reset Desk / New Notes
@@ -241,6 +307,8 @@ export default function SprintNotesApp() {
     setStage("input");
     setTopics([]);
     setQuestions([]);
+    setFullTopics([]);
+    setFullQuestions([]);
     setQuizResponses({});
     setIsWeakReSprint(false);
     setErrorMsg(null);
@@ -253,6 +321,7 @@ export default function SprintNotesApp() {
         theme={theme}
         onToggleTheme={handleToggleTheme}
         onResetDesk={handleResetDesk}
+        onGoHome={() => setStage("input")}
         hasActiveSession={stage !== "input"}
       />
 
@@ -283,7 +352,7 @@ export default function SprintNotesApp() {
             {/* Friendly Student Banner */}
             <div className="border-2 border-dashed border-ink/40 dark:border-chalkboard-border bg-paper-100/60 dark:bg-chalkboard-surface p-4 rounded-md">
               <div className="flex items-center gap-2 mb-1">
-                <span className="rubber-stamp text-[10px] py-0.5 px-2">GTU SEM 4 READY</span>
+                <span className="rubber-stamp text-[10px] py-0.5 px-2">GTU SEM 4/5 READY</span>
                 <span className="font-mono text-xs text-ink-faded dark:text-chalkboard-dim">
                   Night-before exam crunch
                 </span>
@@ -292,7 +361,7 @@ export default function SprintNotesApp() {
                 Turn overwhelming lecture notes into high-yield revision cards sized to your exact time.
               </p>
               <p className="text-xs font-sans text-ink-faded dark:text-chalkboard-dim mt-1">
-                Paste your notes or try one of the GTU Semester 4 sample notes below.
+                Paste your notes or try one of the GTU Semester 4/5 sample notes below.
               </p>
             </div>
 
@@ -349,7 +418,7 @@ export default function SprintNotesApp() {
         {stage === "revision" && (
           <RevisionDesk
             topics={topics}
-            durationMinutes={selectedDuration}
+            durationMinutes={isWeakReSprint ? 5 : selectedDuration}
             onStartQuiz={handleStartQuiz}
             onToggleMastered={handleToggleMastered}
           />
@@ -380,7 +449,7 @@ export default function SprintNotesApp() {
 
       {/* Desk Footer */}
       <footer className="mt-auto border-t border-ink/20 dark:border-chalkboard-border py-4 text-center text-xs font-mono text-ink-faded dark:text-chalkboard-dim flex flex-wrap items-center justify-center gap-3">
-        <p>SPRINT NOTES • Diploma IT Exam Desk • Best of luck on tomorrow&apos;s paper!</p>
+        <p>EXAMPULSE • Diploma IT Exam Desk • Best of luck on tomorrow&apos;s paper!</p>
         <span className="hidden sm:inline">•</span>
         <a
           href="https://github.com/mjpatel043-hash"

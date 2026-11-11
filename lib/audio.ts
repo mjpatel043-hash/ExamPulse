@@ -147,7 +147,46 @@ export function playClockTick() {
 
 /**
  * 5. Teacher Speech Synthesis (Read Out Loud)
+ * Splits long card text into sentence chunks to avoid Chrome's ~15s TTS cutoff bug.
  */
+let activeSpeechSession = 0;
+
+function splitSpeechChunks(text: string, maxLen = 170): string[] {
+  const sentences = text
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const chunks: string[] = [];
+  let buffer = "";
+
+  for (const s of sentences) {
+    if ((buffer + " " + s).trim().length <= maxLen) {
+      buffer = (buffer + " " + s).trim();
+    } else {
+      if (buffer) chunks.push(buffer);
+      if (s.length <= maxLen) {
+        buffer = s;
+      } else {
+        // Split very long sentences on commas/spaces
+        const words = s.split(/\s+/);
+        let part = "";
+        for (const w of words) {
+          if ((part + " " + w).trim().length <= maxLen) {
+            part = (part + " " + w).trim();
+          } else {
+            if (part) chunks.push(part);
+            part = w;
+          }
+        }
+        buffer = part;
+      }
+    }
+  }
+  if (buffer) chunks.push(buffer);
+  return chunks;
+}
+
 export function speakTopic(
   topicTitle: string,
   definition: string,
@@ -156,40 +195,68 @@ export function speakTopic(
   onEnd?: () => void
 ): boolean {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    onEnd?.();
     return false;
   }
 
   // Stop any active speech
+  activeSpeechSession += 1;
+  const sessionId = activeSpeechSession;
   window.speechSynthesis.cancel();
 
   const script = `${topicTitle}. Definition: ${definition}. ${
     rememberThis ? "Memory trick: " + rememberThis + "." : ""
   } ${realityCheck ? "Real-world reality check: " + realityCheck : ""}`;
 
-  const utterance = new SpeechSynthesisUtterance(script);
-  utterance.rate = 1.0;
-  utterance.pitch = 1.0;
-  utterance.lang = "en-US";
+  const chunks = splitSpeechChunks(script);
+  if (chunks.length === 0) {
+    onEnd?.();
+    return false;
+  }
 
-  // Pick natural voice if available
   const voices = window.speechSynthesis.getVoices();
   const naturalVoice = voices.find(
-    (v) => v.lang.startsWith("en") && (v.name.includes("Natural") || v.name.includes("Google") || v.name.includes("Samantha"))
+    (v) =>
+      v.lang.startsWith("en") &&
+      (v.name.includes("Natural") || v.name.includes("Google") || v.name.includes("Samantha"))
   );
-  if (naturalVoice) {
-    utterance.voice = naturalVoice;
-  }
 
-  if (onEnd) {
-    utterance.onend = onEnd;
-    utterance.onerror = onEnd;
-  }
+  let idx = 0;
 
-  window.speechSynthesis.speak(utterance);
+  const speakNext = () => {
+    if (sessionId !== activeSpeechSession) return;
+    if (idx >= chunks.length) {
+      onEnd?.();
+      return;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(chunks[idx]);
+    utterance.rate = 1.0;
+    utterance.pitch = 1.0;
+    utterance.lang = "en-US";
+    if (naturalVoice) {
+      utterance.voice = naturalVoice;
+    }
+
+    utterance.onend = () => {
+      if (sessionId !== activeSpeechSession) return;
+      idx += 1;
+      speakNext();
+    };
+    utterance.onerror = () => {
+      if (sessionId !== activeSpeechSession) return;
+      onEnd?.();
+    };
+
+    window.speechSynthesis.speak(utterance);
+  };
+
+  speakNext();
   return true;
 }
 
 export function stopSpeaking() {
+  activeSpeechSession += 1;
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     window.speechSynthesis.cancel();
   }

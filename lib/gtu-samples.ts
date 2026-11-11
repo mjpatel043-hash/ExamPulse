@@ -960,7 +960,7 @@ April 2024
 Max Bitcoin supply 21 million
 BFT condition n >= 3f + 1
 Ethereum simple transfer gas 21,000 gas
-Units 1 ETH = 109 Gwei = 1018 Wei
+Units 1 ETH = 10^9 Gwei = 10^18 Wei
 Ethereum PoS The Merge, Sept 2022; validator stake 32 ETH
 Confirmations usually treated as safe (Bitcoin) 6
 Seed phrase length 12 or 24 words (BIP-39)

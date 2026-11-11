@@ -186,7 +186,7 @@ CHAPTER 1: FUNDAMENTALS OF AI PRODUCTS
                 Web Link / Notion Sync
               </h3>
               <p className="text-xs font-sans text-ink-faded dark:text-chalkboard-dim mb-4 leading-relaxed">
-                Exam is in hours! Don&apos;t get distracted browsing open websites. Upload your PDF, PPT, or Word document above to keep your sprint laser-focused.
+                Exam is in hours! Don&apos;t get distracted browsing open websites. Paste your notes or syllabus text in Tab 1 (Paste Notes) to keep your sprint laser-focused.
               </p>
               <div className="opacity-40 pointer-events-none flex gap-2">
                 <input

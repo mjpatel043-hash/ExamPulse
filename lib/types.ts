@@ -43,6 +43,8 @@ export interface SprintSession {
   config: SprintConfig;
   topics: RevisionTopic[];
   questions: QuizQuestion[];
+  fullTopics?: RevisionTopic[];
+  fullQuestions?: QuizQuestion[];
   quizResponses: Record<string, number>; // questionId -> selectedOptionIndex
   weakTopicNames: string[];
   isWeakReSprint: boolean;

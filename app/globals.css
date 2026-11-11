@@ -8,6 +8,7 @@
   --ink: #1b1a17;
   --redpen: #dc2626;
   --highlighter: #fef08a;
+  --font-mono: "Space Mono";
 }
 
 .chalkboard {
@@ -90,6 +91,8 @@ body {
 /* Rubber Stamp Styling */
 .rubber-stamp {
   display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   text-transform: uppercase;
   font-family: var(--font-mono), monospace;
   font-weight: 800;

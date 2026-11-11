@@ -38,7 +38,7 @@ export const Scorecard: React.FC<ScorecardProps> = ({
   });
 
   const totalQuestions = questions.length;
-  const percentage = Math.round((correctCount / totalQuestions) * 100);
+  const percentage = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
   const weakTopicsList = Array.from(weakTopicSet);
 
   // Rubber-stamp verdict calculation

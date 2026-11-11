@@ -121,11 +121,18 @@ export function isBoilerplateOrMetadata(rawLine: string): boolean {
     return true;
   }
 
-  // 5. Short administrative fields (e.g. "Branch: IT", "Semester: V", "Code: 4341601")
+  // 5. Short administrative fields & syllabus weightage/table headers
   if (
     /^(branch|semester|sem|portion|subject name|subject|code|sub code|course|year)\s*[:\-]\s*[^\n]{1,40}$/i.test(line) &&
     !line.includes("unit") &&
     !line.includes("chapter")
+  ) {
+    return true;
+  }
+
+  if (
+    /^weightage\s*:\s*\d+%/i.test(line) ||
+    /^(unit\s+topic\s+weightage|marks\s+type\s+theory|exam\s+pattern\s*\(|how\s+to\s+read\s+these\s+notes|unit\s+map\s*:|term\s+one-line\s+meaning|item\s+value$|property\s+meaning|point\s+centralized|step\s+sender|prO\s+what\s+to\s+be\s+able)/i.test(line)
   ) {
     return true;
   }
@@ -195,36 +202,107 @@ export function cleanTopicTitle(raw: string): string {
   return formatTitleWords(title);
 }
 
+function splitSentencesSafely(text: string): string[] {
+  const placeholder = "\u0000DOT\u0000";
+  const masked = text
+    .replace(/\b(e\.g|i\.e|etc|vs|w\.e\.f|Dr|Mr|Ms|No)\./gi, (_, abbr) => `${abbr}${placeholder}`)
+    .replace(/(\d)\.(\d)/g, `$1${placeholder}$2`);
+  return masked
+    .split(/(?<=[.?!])\s+/)
+    .map((s) => s.replace(new RegExp(placeholder, "g"), ".").trim())
+    .filter(Boolean);
+}
+
+function fitLabelWordSafe(text: string, maxLen: number): string {
+  const clean = text
+    .replace(/^[\s\-*•\d\.\)\(]+/, "")
+    .replace(/\[(?:MUST STUDY|IMPORTANT|GOOD TO KNOW)\]/gi, "")
+    .replace(/^(?:DEFINITION\s*[-:]\s*|EXAM TIP\s*:\s*|REAL-LIFE EXAMPLE\s*:\s*)/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (clean.length <= maxLen) return clean;
+  const slice = clean.slice(0, maxLen - 1);
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace > Math.floor(maxLen * 0.45) ? slice.slice(0, lastSpace) : slice;
+  return cut.replace(/[,;:\s]+$/, "").trim();
+}
+
 /**
  * Intelligent helper to generate ASCII architecture & workflow diagrams dynamically
- * customized to the specific components mentioned in the topic.
+ * customized to the specific components mentioned in the topic (word-safe, never mid-word cut).
  */
-export function generateDynamicDiagram(title: string, keyPoints: string[], bodyText?: string): string {
-  const lower = title.toLowerCase();
+export function generateDynamicDiagram(
+  title: string,
+  keyPoints: string[],
+  bodyText?: string,
+  extractedDiagram?: string
+): string {
+  if (extractedDiagram && extractedDiagram.trim().length > 20) {
+    return extractedDiagram.trim();
+  }
 
-  const p1 = (keyPoints[0] || "Core Input / User Request").slice(0, 36);
-  const p2 = (keyPoints[1] || "Processing & Validation Layer").slice(0, 36);
-  const p3 = (keyPoints[2] || "Output / Data Persistence").slice(0, 36);
+  const lower = title.toLowerCase();
+  const cleanTitle = title.replace(/\[(?:MUST STUDY|IMPORTANT|GOOD TO KNOW)\]/gi, "").trim();
+
+  const p1 = fitLabelWordSafe(keyPoints[0] || "Core Input & Definition", 38);
+  const p2 = fitLabelWordSafe(keyPoints[1] || "Core Mechanism & Rules", 38);
+  const p3 = fitLabelWordSafe(keyPoints[2] || "Practical Output & Outcome", 38);
 
   // 1. COMPARISON / DISTINCTION DIAGRAM (e.g. "vs", "difference", "comparison")
-  if (lower.includes(" vs ") || lower.includes("versus") || lower.includes("difference") || lower.includes("comparison")) {
-    const parts = title.split(/\b(?:vs|versus|difference between|and)\b/i);
-    const sideA = (parts[0] || "CONCEPT A").trim().slice(0, 24).toUpperCase();
-    const sideB = (parts[1] || "CONCEPT B").trim().slice(0, 24).toUpperCase();
+  if (
+    lower.includes(" vs ") ||
+    lower.includes("versus") ||
+    lower.includes("difference") ||
+    lower.includes("comparison")
+  ) {
+    const parts = cleanTitle
+      .replace(/^(?:comparison|difference between)\s*[:\-]?\s*/i, "")
+      .split(/\b(?:vs\.?|versus|and)\b/i);
+    const sideA = fitLabelWordSafe(parts[0] || "CONCEPT A", 26).toUpperCase();
+    const sideB = fitLabelWordSafe(parts[1] || "CONCEPT B", 26).toUpperCase();
+
+    const extractSideBullets = (sideName: string, fallback: string[]): string[] => {
+      const stopWords = new Set(["method", "model", "system", "type", "approach", "concept", "vs", "and", "the"]);
+      const words = sideName
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((w) => w.length >= 3 && !stopWords.has(w));
+      const targetWord = words[words.length - 1] || sideName.toLowerCase().split(/\s+/)[0] || "";
+      const matching = keyPoints
+        .filter((kp) => targetWord && kp.toLowerCase().includes(targetWord))
+        .map((kp) => {
+          const afterColon = kp.includes(":") ? kp.split(":").slice(1).join(":").trim() : kp;
+          return "• " + fitLabelWordSafe(afterColon, 25);
+        });
+      const res = matching.length > 0 ? matching : fallback;
+      while (res.length < 3) res.push(fallback[res.length] || "• Key exam distinction");
+      return res.slice(0, 3);
+    };
+
+    const aRows = extractSideBullets(sideA, [
+      "• Core definition & scope",
+      "• Key rules & behavior",
+      "• Primary exam use case",
+    ]);
+    const bRows = extractSideBullets(sideB, [
+      "• Contrasting mechanism",
+      "• Distinct rules & constraints",
+      "• Practical trade-off",
+    ]);
 
     return [
       `┌──────────────────────────────┬──────────────────────────────┐`,
       `│ ${sideA.padEnd(28, " ")} │ ${sideB.padEnd(28, " ")} │`,
       `├──────────────────────────────┼──────────────────────────────┤`,
-      `│ • Primary Paradigm & Purpose │ • Secondary Paradigm/Context │`,
-      `│ • Specific mechanism & state │ • Complementary capabilities │`,
-      `│ • High control & performance │ • Managed abstraction & ease │`,
+      `│ ${aRows[0].padEnd(28, " ")} │ ${bRows[0].padEnd(28, " ")} │`,
+      `│ ${aRows[1].padEnd(28, " ")} │ ${bRows[1].padEnd(28, " ")} │`,
+      `│ ${aRows[2].padEnd(28, " ")} │ ${bRows[2].padEnd(28, " ")} │`,
       `└──────────────────────────────┴──────────────────────────────┘`,
     ].join("\n");
   }
 
   // 2. TWO-PHASE COMMIT / TRANSACTION DIAGRAM
-  if (lower.includes("commit") || lower.includes("2-phase") || lower.includes("2pc") || lower.includes("transaction")) {
+  if (lower.includes("commit") || lower.includes("2-phase") || lower.includes("2pc")) {
     return [
       `[ COORDINATOR ] ──(1. Prepare / Can-Commit?)──► [ PARTICIPANT NODES ]`,
       `       │                                                │`,
@@ -235,42 +313,50 @@ export function generateDynamicDiagram(title: string, keyPoints: string[], bodyT
     ].join("\n");
   }
 
-  // 3. PIPELINE / LIFECYCLE / PHASES DIAGRAM
+  // 3. PIPELINE / LIFECYCLE / PHASES / SCHEDULING DIAGRAM
   if (
     lower.includes("pipeline") ||
     lower.includes("lifecycle") ||
+    lower.includes("life cycle") ||
     lower.includes("stage") ||
     lower.includes("phase") ||
-    lower.includes("process") ||
-    lower.includes("workflow")
+    lower.includes("workflow") ||
+    lower.includes("scheduling")
   ) {
+    const s1 = fitLabelWordSafe(p1, 22);
+    const s2 = fitLabelWordSafe(p2, 22);
+    const s3 = fitLabelWordSafe(p3, 22);
     return [
-      `[ 1. INPUT / TRIGGER ] ──► [ 2. PROCESS / LOGIC ] ──► [ 3. RESULT / STORAGE ]`,
-      `           │                          │                         │`,
-      `           ▼                          ▼                         ▼`,
-      `  ${p1.padEnd(24, " ")}   ${p2.padEnd(24, " ")}   ${p3.padEnd(24, " ")}`,
+      `[ 1. INPUT / TRIGGER ] ──► [ 2. PROCESS / LOGIC ] ──► [ 3. OUTPUT / STATE ]`,
+      `          │                           │                          │`,
+      `          ▼                           ▼                          ▼`,
+      `  ${s1.padEnd(24, " ")}  ${s2.padEnd(24, " ")}  ${s3.padEnd(24, " ")}`,
     ].join("\n");
   }
 
-  // 4. LAYERED ARCHITECTURE / COMPONENTS DIAGRAM (DEFAULT)
+  // 4. LAYERED ARCHITECTURE / COMPONENTS DIAGRAM (word-safe fixed 56-char inner box)
+  const boxHeader = fitLabelWordSafe(cleanTitle, 52).toUpperCase();
+  const padLeft = Math.max(0, Math.floor((54 - boxHeader.length) / 2));
+  const centeredHeader = (" ".repeat(padLeft) + boxHeader).padEnd(54, " ");
+
   return [
     `┌────────────────────────────────────────────────────────┐`,
-    `│               ${title.toUpperCase().slice(0, 40).padEnd(41, " ")}│`,
+    `│ ${centeredHeader} │`,
     `└───────────────────────────┬────────────────────────────┘`,
-    `                            │ (1) Request / Trigger`,
+    `                            │ (1) Core Concept`,
     `                            ▼`,
     `┌────────────────────────────────────────────────────────┐`,
-    `│ 1. LAYER 1: ${p1.padEnd(43, " ")}│`,
+    `│ 1. STEP 1: ${p1.padEnd(43, " ")} │`,
     `└───────────────────────────┬────────────────────────────┘`,
-    `                            │ (2) Core Processing & Validation`,
+    `                            │ (2) Mechanism / Rules`,
     `                            ▼`,
     `┌────────────────────────────────────────────────────────┐`,
-    `│ 2. LAYER 2: ${p2.padEnd(43, " ")}│`,
+    `│ 2. STEP 2: ${p2.padEnd(43, " ")} │`,
     `└───────────────────────────┬────────────────────────────┘`,
-    `                            │ (3) Response / State Update`,
+    `                            │ (3) Exam Takeaway`,
     `                            ▼`,
     `┌────────────────────────────────────────────────────────┐`,
-    `│ 3. RESULT:  ${p3.padEnd(43, " ")}│`,
+    `│ 3. RESULT: ${p3.padEnd(43, " ")} │`,
     `└────────────────────────────────────────────────────────┘`,
   ].join("\n");
 }
@@ -280,31 +366,78 @@ export function generateDynamicDiagram(title: string, keyPoints: string[], bodyT
  */
 export function generateDynamicExamples(title: string, content: string): string[] {
   const examples: string[] = [];
-  const sentences = content.split(/[.\n]/).map((s) => s.trim());
+  const seen = new Set<string>();
+  const lines = content
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
 
-  for (const s of sentences) {
+  const pushUnique = (raw: string) => {
+    const clean = raw
+      .replace(/^[\s\-*•\d\.\)]+\s*/, "")
+      .replace(/^(?:REAL-LIFE EXAMPLE|FOR EXAMPLE|EXAMPLE|E\.G\.|SUCH AS|FAMOUS CASE)\s*[:\-]?\s*/i, "")
+      .replace(/\s+/g, " ")
+      .trim();
     if (
-      s.toLowerCase().includes("e.g.") ||
-      s.toLowerCase().includes("example") ||
-      s.toLowerCase().includes("for instance") ||
-      s.toLowerCase().includes("such as")
+      clean.length < 18 ||
+      clean.length > 220 ||
+      /\(\d+(?:-\d+)?\s*marks\)/i.test(clean) ||
+      /^explain\s+/i.test(clean) ||
+      /constructor argument example/i.test(clean)
     ) {
-      if (s.length > 15 && s.length < 180) {
-        examples.push(s.replace(/^(for example|e\.g\.|example:?|such as)\s*/i, "").trim());
+      return;
+    }
+    const key = clean.toLowerCase().slice(0, 48);
+    if (!seen.has(key)) {
+      seen.add(key);
+      examples.push(clean);
+    }
+  };
+
+  for (const line of lines) {
+    if (/^(?:•\s*)?(?:REAL-LIFE EXAMPLE|EXAMPLE|FAMOUS CASE)\s*[:\-]/i.test(line)) {
+      pushUnique(line);
+    } else {
+      const subSentences = splitSentencesSafely(line);
+      for (const s of subSentences) {
+        if (/\b(?:e\.g\.|for instance|for example|such as)\b/i.test(s)) {
+          pushUnique(s);
+        }
       }
     }
   }
 
+  // Fallback only if notes lack explicit examples — tailor to topic domain, never generic boilerplates
   if (examples.length === 0) {
-    examples.push(
-      `Production Architecture: How enterprise software systems implement ${title} to ensure high reliability, scalability, and fault tolerance.`
-    );
-    examples.push(
-      `Software Engineering Workflow: Writing unit test suites, database migrations, and operational routines to validate ${title} against edge cases.`
-    );
+    const cleanTitle = title.replace(/\[[^\]]+\]/g, "").trim();
+    const lowerTitle = cleanTitle.toLowerCase();
+    const lower = `${cleanTitle} ${content}`.toLowerCase();
+    if (lowerTitle.includes("solidity") || lowerTitle.includes("ethereum") || lower.includes("smart contract") || lower.includes("hyperledger")) {
+      examples.push("Automated Escrow: A buyer locks ETH in a smart contract; funds release automatically to the seller once delivery is confirmed.");
+      examples.push("ERC-20 Loyalty Tokens: Apps issue fungible points on Ethereum using standard transfer() and balanceOf() functions.");
+    } else if (lowerTitle.includes("blockchain") || lowerTitle.includes("bitcoin") || lowerTitle.includes("utxo") || lower.includes("merkle")) {
+      examples.push("Tamper Detection with SHA-256: Changing one character in a contract document alters its 64-hex-digit hash completely.");
+      examples.push("UTXO Change Model: Paying Rs 200 with a Rs 500 note creates two outputs: Rs 200 to the merchant and Rs 300 back to you.");
+    } else if (lowerTitle.includes("overload") || lowerTitle.includes("overrid")) {
+      examples.push("Method Overloading: Java's System.out.println() accepts int, String, or boolean with the same method name.");
+      examples.push("Method Overriding: A SavingAccount subclass overrides calculateInterest() from its parent BankAccount class.");
+    } else if (lowerTitle.includes("exception") || /\btry\s*\{|\bcatch\s*\(/.test(lower)) {
+      examples.push("File I/O & Database Cleanup: Opening a file in try, handling FileNotFoundException in catch, and closing the stream in finally.");
+      examples.push("Input Validation: Using throw new IllegalArgumentException() when a user enters negative withdrawal amount.");
+    } else if (lowerTitle.includes("deadlock") || lowerTitle.includes("coffman")) {
+      examples.push("Database Deadlock: Transaction T1 locks Table A waiting for Table B while T2 locks Table B waiting for Table A.");
+      examples.push("Printer & Scanner Hold: Process P1 holds the Printer and waits for Scanner while P2 holds the Scanner and waits for Printer.");
+    } else if (lowerTitle.includes("banker") || lowerTitle.includes("scheduling") || lowerTitle.includes("cpu")) {
+      examples.push("Banker's Safety Check: An OS refuses a memory request if granting it leaves insufficient free RAM for any running process to finish.");
+      examples.push("Round Robin Time-Sharing: Desktop OS gives every open app a 10–20 ms CPU time quantum so the UI stays responsive.");
+    } else {
+      examples.push(`Practical Application: Applying ${cleanTitle} directly in real software workflows to solve user problems reliably.`);
+      examples.push(`Exam Scenario: Writing a step-by-step trace or labeled example illustrating ${cleanTitle} for full GTU marks.`);
+    }
   } else if (examples.length === 1) {
+    const cleanTitle = title.replace(/\[[^\]]+\]/g, "").trim();
     examples.push(
-      `Industry Practical Use: Engineering teams deploying ${title} in cloud datacenters and mission-critical applications.`
+      `Exam Application: Pair this example with a neat block diagram when explaining ${cleanTitle} in 4-mark or 7-mark GTU questions.`
     );
   }
 
@@ -314,7 +447,50 @@ export function generateDynamicExamples(title: string, content: string): string[
 interface ExtractedSection {
   title: string;
   isUnitOrChapter: boolean;
+  parentTitle?: string;
   body: string[];
+}
+
+function trimAtWordBoundary(text: string, maxLen: number): string {
+  const clean = text.trim();
+  if (clean.length <= maxLen) return clean;
+  const slice = clean.slice(0, maxLen);
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace > Math.floor(maxLen * 0.55) ? slice.slice(0, lastSpace) : slice;
+  return cut.replace(/[,;:\s]+$/, "") + "...";
+}
+
+function normalizeOptionForComparison(str: string): string {
+  return str
+    .replace(/^[\s\-*•\d\.\)\(]+/, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function pickUniqueDistractors(
+  correctOption: string,
+  candidates: string[],
+  fallbacks: string[]
+): [string, string, string] {
+  const picked: string[] = [];
+  const seen = new Set<string>([normalizeOptionForComparison(correctOption)]);
+
+  for (const raw of [...candidates, ...fallbacks]) {
+    const candidate = raw.replace(/^[\s\-*•]+/, "").trim();
+    if (!candidate) continue;
+    const norm = normalizeOptionForComparison(candidate);
+    if (seen.has(norm)) continue;
+    seen.add(norm);
+    picked.push(candidate);
+    if (picked.length === 3) break;
+  }
+
+  while (picked.length < 3) {
+    picked.push(`None of the standard definitions (Option ${picked.length + 1})`);
+  }
+
+  return [picked[0], picked[1], picked[2]];
 }
 
 /**
@@ -332,25 +508,32 @@ function generateAccurateQuestions(
   const questions: QuizQuestion[] = [];
 
   topics.forEach((topic, idx) => {
-    const sec = selectedSections[idx] || selectedSections.find((s) => cleanTopicTitle(s.title) === topic.topic);
     const otherTopics = topics.filter((_, i) => i !== idx);
+    const firstParagraph = (topic.definition.split(/\n\n/)[0] || topic.definition).replace(/\s+/g, " ");
 
     // Question 1: Core Definition & Exam Answer
-    const correctDef =
-      topic.definition.length > 130
-        ? topic.definition.slice(0, 120).replace(/[,;:\s]+$/, "") + "..."
-        : topic.definition;
+    const correctDef = trimAtWordBoundary(firstParagraph.replace(/^[\s\-*•]+/, ""), 135);
 
-    // Plausible distractors from other topics in the document:
-    const d1 =
-      (otherTopics[0]?.definition ? otherTopics[0].definition.slice(0, 110).replace(/[,;:\s]+$/, "") + "..." : null) ||
-      "It operates exclusively as an isolated batch script without network connectivity or concurrency.";
-    const d2 =
-      (otherTopics[1]?.definition ? otherTopics[1].definition.slice(0, 110).replace(/[,;:\s]+$/, "") + "..." : null) ||
-      "It bypasses all persistence and transaction logging directly to unbuffered volatile memory.";
-    const d3 =
-      (otherTopics[2]?.definition ? otherTopics[2].definition.slice(0, 110).replace(/[,;:\s]+$/, "") + "..." : null) ||
-      "It is restricted solely to offline simulation and cannot be used in production IT systems.";
+    const defCandidates = otherTopics
+      .map((t) =>
+        trimAtWordBoundary(
+          (t.definition.split(/\n\n/)[0] || t.definition).replace(/\s+/g, " "),
+          120
+        )
+      )
+      .concat(
+        otherTopics.flatMap((t) =>
+          (t.key_points || []).map((p) => trimAtWordBoundary(p.replace(/\s+/g, " "), 120))
+        )
+      );
+
+    const defFallbacks = [
+      "It applies only to standalone manual workflows with no automated validation or structure.",
+      "It eliminates all core architectural layers and bypasses standard verification steps.",
+      "It is strictly an optional UI styling convention unrelated to system behavior.",
+    ];
+
+    const [d1, d2, d3] = pickUniqueDistractors(correctDef, defCandidates, defFallbacks);
 
     // Varied answerIndex across 0, 1, 2, 3
     const targetIndex1 = (idx * 3 + 1) % 4;
@@ -358,11 +541,7 @@ function generateAccurateQuestions(
     const dist1 = [d1, d2, d3];
     let ptr1 = 0;
     for (let i = 0; i < 4; i++) {
-      if (i === targetIndex1) {
-        opts1[i] = correctDef;
-      } else {
-        opts1[i] = dist1[ptr1++];
-      }
+      opts1[i] = i === targetIndex1 ? correctDef : dist1[ptr1++];
     }
 
     questions.push({
@@ -372,34 +551,35 @@ function generateAccurateQuestions(
       question: `What is the core function and authoritative definition of ${topic.topic}?`,
       options: opts1,
       answerIndex: targetIndex1,
-      explanation: `Directly stated in your notes: "${topic.definition.slice(0, 140)}..."`,
-      source_quote: topic.source_quote || topic.definition.slice(0, 90),
+      explanation: `Directly stated in your notes: "${trimAtWordBoundary(topic.definition, 150)}"`,
+      source_quote: topic.source_quote || trimAtWordBoundary(topic.definition, 100),
     });
 
     // Question 2: Specific Key Mechanism, Property, or Formula
-    if (topic.key_points && topic.key_points.length >= 2) {
-      const targetPoint = topic.key_points[idx % topic.key_points.length] || topic.key_points[0];
-      const otherPoints = topic.key_points.filter((p) => p !== targetPoint);
-      const otherTopicPoints = otherTopics.flatMap((t) => t.key_points).filter((p) => p !== targetPoint);
+    const points = topic.key_points || [];
+    if (points.length >= 2) {
+      const targetPoint = trimAtWordBoundary(points[idx % points.length] || points[0], 130);
+      const otherPoints = points.filter((p) => p !== targetPoint);
+      const otherTopicPoints = otherTopics
+        .flatMap((t) => t.key_points || [])
+        .map((p) => trimAtWordBoundary(p, 120));
 
-      const dPoint1 =
-        otherTopicPoints[0] ||
-        (otherPoints[0]
-          ? `It completely invalidates the requirement for ${otherPoints[0].slice(0, 45)}`
-          : "It requires permanent system shutdown to commit updates");
-      const dPoint2 = otherTopicPoints[1] || "It assumes infinite unmetered memory without concurrency controls";
-      const dPoint3 = otherTopicPoints[2] || "It disables all fault-tolerance mechanisms across participating nodes";
+      const mechFallbacks = [
+        otherPoints[0]
+          ? `It completely removes the need for ${trimAtWordBoundary(otherPoints[0], 60)}`
+          : "It requires disabling all verification rules before execution.",
+        "It replaces structured specifications with random unvalidated output.",
+        "It prevents modularity and cannot be combined with standard workflows.",
+      ];
 
-      const targetIndex2 = (idx * 2 + 2) % 4; // produces balanced keys: 2, 0, 2, 0 ...
+      const [dp1, dp2, dp3] = pickUniqueDistractors(targetPoint, otherTopicPoints, mechFallbacks);
+
+      const targetIndex2 = (idx * 3 + 2) % 4; // Rotates across all 4 options: 2, 1, 0, 3
       const opts2: [string, string, string, string] = ["", "", "", ""];
-      const dist2 = [dPoint1, dPoint2, dPoint3];
+      const dist2 = [dp1, dp2, dp3];
       let ptr2 = 0;
       for (let i = 0; i < 4; i++) {
-        if (i === targetIndex2) {
-          opts2[i] = targetPoint;
-        } else {
-          opts2[i] = dist2[ptr2++];
-        }
+        opts2[i] = i === targetIndex2 ? targetPoint : dist2[ptr2++];
       }
 
       questions.push({
@@ -485,10 +665,10 @@ export function extractBookOrSyllabusTopics(
 
       // Distinguish major section headings from explanatory numbered list items (e.g. "1. Mutual Exclusion: At least one...")
       const isNumberedHeading =
-        (/^([0-9]+)\.([0-9]+(?:\.[0-9]+)?)\s+([A-Za-z].+)/.test(line) && line.length <= 60) ||
+        (/^([0-9]+)\.([0-9]+(?:\.[0-9]+)?)\s+([A-Za-z].+)/.test(line) && line.length <= 85) ||
         (/^([0-9]+)[\.\)]\s+([A-Za-z].+)/.test(line) &&
-          line.length <= 55 &&
-          (!line.includes(":") || line.split(":")[1].trim().length < 25));
+          line.length <= 85 &&
+          (!line.includes(":") || line.split(":")[1].trim().length < 45));
 
       const isMarkdownHeading = /^#{1,4}\s+(.+)/.test(line);
 
@@ -562,29 +742,298 @@ export function extractBookOrSyllabusTopics(
   if (durationMinutes === 30) targetCount = 6;
   if (durationMinutes === 60) targetCount = 9;
 
+  // If multi-unit document has fewer units than targetCount (e.g. 5 Units in a 30m/60m sprint),
+  // split Units into numbered subtopics (1.1, 2.1, ...) so longer sprints deliver fuller coverage.
+  if (primarySections.length < targetCount && unitChapterIndices.length >= 2) {
+    const expandedSections: ExtractedSection[] = [];
+    for (const sec of primarySections) {
+      let currentSub: ExtractedSection | null = null;
+      const subSections: ExtractedSection[] = [];
+      for (const line of sec.body) {
+        if (/^([0-9]+)\.([0-9]+(?:\.[0-9]+)?)\s+([A-Za-z].+)/.test(line) && line.length <= 105) {
+          if (currentSub && currentSub.body.length > 0) {
+            subSections.push(currentSub);
+          }
+          currentSub = {
+            title: cleanTopicTitle(line.replace(/\[(?:MUST STUDY|IMPORTANT|GOOD TO KNOW)\]/gi, "").trim()),
+            isUnitOrChapter: false,
+            parentTitle: sec.title,
+            body: [],
+          };
+        } else {
+          if (!currentSub) {
+            currentSub = { title: sec.title, isUnitOrChapter: true, parentTitle: sec.title, body: [] };
+          }
+          currentSub.body.push(line);
+        }
+      }
+      if (currentSub && currentSub.body.length > 0) {
+        subSections.push(currentSub);
+      }
+      if (subSections.length >= 2) {
+        expandedSections.push(...subSections);
+      } else {
+        expandedSections.push(sec);
+      }
+    }
+    if (expandedSections.length > primarySections.length) {
+      primarySections = expandedSections;
+    }
+  }
+
+  // Prioritize sections matching syllabusHint (marks/weights/keywords) when provided
+  if (syllabusHint && syllabusHint.trim().length > 0) {
+    const hintTerms = syllabusHint
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3 && !["unit", "chapter", "marks", "guaranteed", "question", "numerical"].includes(w));
+
+    const unitWeightMatches = Array.from(
+      syllabusHint.matchAll(/(?:unit|chapter)\s*(\d+)[^.\n]*?(\d+)\s*(?:marks|%)/gi)
+    );
+    const unitWeights = new Map<string, number>();
+    for (const m of unitWeightMatches) {
+      unitWeights.set(m[1], Number(m[2]) || 1);
+    }
+
+    const scored = primarySections.map((sec, idx) => {
+      const unitSource = sec.parentTitle || sec.title;
+      const hay = `${unitSource} ${sec.title} ${sec.body.slice(0, 6).join(" ")}`.toLowerCase();
+      let score = 0;
+      const unitNumMatch = unitSource.match(/(?:unit|chapter)\s*(\d+)/i);
+      if (unitNumMatch && unitWeights.has(unitNumMatch[1])) {
+        score += (unitWeights.get(unitNumMatch[1]) || 0) * 5;
+      }
+      for (const term of hintTerms) {
+        if (sec.title.toLowerCase().includes(term)) score += 6;
+        else if (hay.includes(term)) score += 2;
+      }
+      return { sec, idx, score };
+    });
+
+    if (scored.some((s) => s.score > 0)) {
+      scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.idx - b.idx));
+      primarySections = scored.map((s) => s.sec);
+    }
+  }
+
   const selectedSections = primarySections.slice(0, targetCount);
 
-  // Synthesize rich, authoritative topics with accurate definitions and facts
+  // Synthesize rich, authoritative topics with well-formatted student exam answers
+  const isCodeStartLine = (line: string): boolean => {
+    const t = line.trim();
+    return (
+      /^(?:import\s+[a-zA-Z0-9_{"']|from\s+[a-zA-Z0-9_.]+\s+import|def\s+\w+\s*\(|class\s+[A-Z]\w*\s*[:(\{]|pragma\s+solidity|contract\s+[A-Z]\w*\s*(?:\{|is\b)|'use strict';|const\s*\{|module\.exports|\/\/\s*(?:SPDX|VULNERABLE|ATTACKER))/.test(
+        t
+      ) ||
+      /^[a-z_][a-z0-9_]*\s*=\s*(?:hashlib|mnemo|SigningKey|sha256|mine|Block|Blockchain)/i.test(t)
+    );
+  };
+
+  const isCodeContinuationLine = (line: string): boolean => {
+    const t = line.trim();
+    return (
+      isCodeStartLine(t) ||
+      /^(?:function\s+\w+\s*\(|mapping\s*\(|event\s+[A-Z]\w*\s*\(|modifier\s+\w+\s*\(|constructor\s*\(|require\s*\(|emit\s+[A-Z]|return\b|print\(|async\s+\w+|uint\d*\s+|int\d*\s+|bool\s+|string\s+|address\s+|try:|except\b|while\s+True:|for\s+\w+\s+in\s+|if\s*\(|if\s+not\b|receive\(\)|\}\)?;?$)/.test(
+        t
+      ) ||
+      /^[a-z_][a-zA-Z0-9_\.\[\]]*\s*(?:\+=|-=|=)\s*/.test(t) ||
+      /^\(bool\s+\w+/.test(t)
+    );
+  };
+
+  const isDiagramLine = (line: string): boolean => {
+    const t = line.trim();
+    return (
+      /[┌┐└┘├┤│─►▼]/.test(t) ||
+      /^[\+\-\|]+$/.test(t) ||
+      /-->|──>|<--|\/\\|\\\//.test(t) ||
+      (/^\|.*\|$/.test(t) && t.includes(":"))
+    );
+  };
+
+  const isTableHeaderLine = (line: string): boolean => {
+    const t = line.trim();
+    return /^(?:Point\s+[A-Z]|Feature\s+[A-Z]|Property\s+Meaning|Component\s+Role|Type\s+What happens|Concept\s+Details|Step\s+Sender|ERC-20 function|Line\s+Meaning|Item\s+Value$|Term\s+One-line)/i.test(
+      t
+    );
+  };
+
+  const cleanProseFormatting = (text: string): string => {
+    return text
+      .replace(/\[(?:MUST STUDY|IMPORTANT|GOOD TO KNOW)\]/gi, "")
+      .replace(/^[\s\-*•]+\s*/, "")
+      .replace(/^\d+(?:\.\d+)*[\.\)]?\s+(?=[A-Z])/, "")
+      .replace(/^DEFINITION\s*[-–:]\s*/i, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  };
+
+  const isBareHeadingLine = (line: string): boolean => {
+    const clean = line.replace(/\[(?:MUST STUDY|IMPORTANT|GOOD TO KNOW)\]/gi, "").trim();
+    if (/^(?:\d+\.\d+(?:\.\d+)?)\s+[^.!?\n]+:?$/.test(clean) && clean.length < 95) {
+      return true;
+    }
+    if (!clean.includes(":") && !/[.!?]$/.test(clean) && clean.split(/\s+/).length <= 7 && clean.length < 55) {
+      return true;
+    }
+    if (clean.endsWith(":") && clean.split(/\s+/).length <= 10) {
+      return true;
+    }
+    return false;
+  };
+
+  const reconstructSection = (rawBody: string[]) => {
+    const proseLines: string[] = [];
+    const examTipLines: string[] = [];
+    const exampleLines: string[] = [];
+    const diagramLines: string[] = [];
+    const codeBlocks: string[][] = [];
+    let activeCodeBlock: string[] | null = null;
+    let codeBraceDepth = 0;
+    let inExamQuestions = false;
+    let inTable = false;
+    let lastSink: "prose" | "examTip" | "example" | null = null;
+
+    for (let idx = 0; idx < rawBody.length; idx++) {
+      const line = rawBody[idx].trim();
+      if (!line || isBoilerplateOrMetadata(line)) {
+        inTable = false;
+        continue;
+      }
+
+      if (/^Likely Exam Questions/i.test(line)) {
+        inExamQuestions = true;
+        inTable = false;
+        activeCodeBlock = null;
+        codeBraceDepth = 0;
+        lastSink = null;
+        continue;
+      }
+      if (/^(?:Last-Minute Revision Sheet|Practical Outcomes Checklist)/i.test(line)) {
+        break;
+      }
+      if (inExamQuestions) {
+        if (/^(?:\d+\.|[•\-])/.test(line)) {
+          examTipLines.push(line.replace(/^\d+\.\s*/, ""));
+        } else if (examTipLines.length > 0 && !/^(?:UNIT|CHAPTER|\d+\.\d+)/i.test(line)) {
+          examTipLines[examTipLines.length - 1] += " " + line;
+        }
+        continue;
+      }
+
+      if (isDiagramLine(line)) {
+        diagramLines.push(rawBody[idx]);
+        activeCodeBlock = null;
+        codeBraceDepth = 0;
+        inTable = false;
+        lastSink = null;
+        continue;
+      }
+
+      if (isCodeStartLine(line) || (activeCodeBlock && (codeBraceDepth > 0 || isCodeContinuationLine(line)))) {
+        if (!activeCodeBlock) {
+          activeCodeBlock = [];
+          codeBlocks.push(activeCodeBlock);
+        }
+        activeCodeBlock.push(rawBody[idx]);
+        const opens = (line.match(/\{/g) || []).length;
+        const closes = (line.match(/\}/g) || []).length;
+        codeBraceDepth = Math.max(0, codeBraceDepth + opens - closes);
+        inTable = false;
+        lastSink = null;
+        continue;
+      } else {
+        activeCodeBlock = null;
+        codeBraceDepth = 0;
+      }
+
+      if (isTableHeaderLine(line)) {
+        inTable = true;
+        lastSink = null;
+        continue;
+      }
+
+      const startsMarker =
+        /^(?:•|\-|\d+\.\d+|\d+[\.\)]|DEFINITION\s*[-:]|EXAM TIP\s*:|REAL-LIFE EXAMPLE\s*:|FAMOUS CASE\s*:|How to prevent|Rules\s*:|Uses\s*:)/i.test(
+          line
+        );
+
+      if (inTable) {
+        if (startsMarker || /^(?:Seed phrase|Other common|Other standards|Why this design|The first block)/i.test(line)) {
+          inTable = false;
+        } else {
+          continue;
+        }
+      }
+
+      if (/^(?:•\s*)?EXAM TIP\s*:/i.test(line)) {
+        examTipLines.push(line.replace(/^(?:•\s*)?EXAM TIP\s*:\s*/i, ""));
+        lastSink = "examTip";
+        continue;
+      }
+      if (/^(?:•\s*)?(?:REAL-LIFE EXAMPLE|FAMOUS CASE)\s*:/i.test(line)) {
+        exampleLines.push(line);
+        lastSink = "example";
+        continue;
+      }
+
+      // Join wrapped continuation lines cleanly to their parent item (prose, examTip, or example)
+      if (!startsMarker && !isBareHeadingLine(line)) {
+        if (lastSink === "examTip" && examTipLines.length > 0 && !/[.!?]$/.test(examTipLines[examTipLines.length - 1])) {
+          examTipLines[examTipLines.length - 1] = `${examTipLines[examTipLines.length - 1]} ${line}`.replace(/\s+/g, " ");
+          continue;
+        }
+        if (lastSink === "example" && exampleLines.length > 0 && !/[.!?]$/.test(exampleLines[exampleLines.length - 1])) {
+          exampleLines[exampleLines.length - 1] = `${exampleLines[exampleLines.length - 1]} ${line}`.replace(/\s+/g, " ");
+          continue;
+        }
+        const prev = proseLines[proseLines.length - 1];
+        if (lastSink === "prose" && prev && !/[.!?:]$/.test(prev) && !isBareHeadingLine(prev)) {
+          proseLines[proseLines.length - 1] = `${prev} ${line}`.replace(/\s+/g, " ");
+          continue;
+        }
+      }
+
+      proseLines.push(line);
+      lastSink = "prose";
+    }
+
+    const codeLines = codeBlocks.find((b) => b.length >= 2) || [];
+    return { proseLines, examTipLines, exampleLines, diagramLines, codeLines };
+  };
+
   const generatedTopics: RevisionTopic[] = selectedSections.map((sec, idx) => {
     const cleanTitle = sec.title || `Unit ${idx + 1}: Core Concept`;
-    const cleanBodyText = sec.body.join(" ");
+    const { proseLines, examTipLines, exampleLines, diagramLines, codeLines } = reconstructSection(
+      sec.body
+    );
 
-    // Extract genuine factual points directly from the notes
-    const key_points = sec.body
-      .filter((b) => b.length > 12 && !b.endsWith(":"))
-      .slice(0, 4)
-      .map((b) => b.replace(/^[\s\-*•\d\.\)\(]+\s*/, "").trim());
+    const substantiveLines = proseLines
+      .filter((l) => !isBareHeadingLine(l))
+      .map(cleanProseFormatting)
+      .filter((l) => l.length > 18);
 
-    // Extract high-yield definition and mechanism sentences directly from the text
-    const sentences = cleanBodyText.split(/(?<=[.?!])\s+/).filter((s) => s.length > 15);
-    const explicitDefinitions = sentences.filter((s) => {
-      const l = s.toLowerCase();
-      return (
-        l.includes("definition -") ||
-        l.includes("definition:") ||
-        l.includes("defined as")
-      );
-    });
+    // Strip embedded subheading labels like "Introduction to AI products 1.2 ..."
+    const stripInlineSubheading = (s: string): string => {
+      const m = s.match(/^(?:[A-Za-z0-9\s,&()\/\-]{3,45}):\s+(.{25,})/);
+      if (m && s.toLowerCase().startsWith("introduction")) {
+        return m[1].trim();
+      }
+      return s;
+    };
+
+    const cleanBodyText = substantiveLines.join(" ");
+    const sentences = substantiveLines
+      .flatMap((l) => splitSentencesSafely(l))
+      .map((s) => stripInlineSubheading(s.trim()))
+      .filter((s) => s.length > 20 && !/^•/.test(s));
+
+    const explicitDefinitions = proseLines
+      .filter((l) => /^(?:•\s*)?DEFINITION\s*[-–:]/i.test(l))
+      .map(cleanProseFormatting)
+      .filter((l) => l.length > 20);
+
     const generalDefinitions = sentences.filter((s) => {
       const l = s.toLowerCase();
       return (
@@ -595,13 +1044,14 @@ export function extractBookOrSyllabusTopics(
         l.includes(" means ") ||
         l.includes(" consists of ") ||
         l.includes(" provides ") ||
-        l.includes(" responsible for ") ||
         l.includes(" guarantees ") ||
+        l.includes(" situation where ") ||
         l.includes("can arise") ||
-        l.includes("conditions hold")
+        l.includes("conditions hold") ||
+        l.includes("encloses ") ||
+        l.includes("same class")
       );
     });
-    const definitionSentences = explicitDefinitions.length > 0 ? explicitDefinitions : generalDefinitions;
 
     const mechanismSentences = sentences.filter((s) => {
       const l = s.toLowerCase();
@@ -613,52 +1063,174 @@ export function extractBookOrSyllabusTopics(
         l.includes("handles") ||
         l.includes("implements") ||
         l.includes("allows") ||
-        l.includes("ensures")
+        l.includes("ensures") ||
+        l.includes("whereas") ||
+        l.includes("in contrast") ||
+        l.includes("subclass")
       );
     });
 
-    let definition = "";
-    if (definitionSentences.length > 0) {
-      const parts = [definitionSentences[0]];
-      if (mechanismSentences.length > 0 && mechanismSentences[0] !== definitionSentences[0]) {
-        parts.push(mechanismSentences[0]);
-      } else if (definitionSentences.length > 1) {
-        parts.push(definitionSentences[1]);
-      }
-      definition = parts.join(" ");
-    } else if (sentences.length >= 2) {
-      definition = sentences.slice(0, 2).join(" ");
-    } else if (sec.body.length > 0) {
-      definition = sec.body.slice(0, 3).join(" ");
+    // Build a clean, multi-paragraph student exam answer
+    const answerParagraphs: string[] = [];
+    const isComparison = /\b(?:vs|versus|difference|comparison)\b/i.test(cleanTitle);
+
+    const primaryDef = isComparison
+      ? substantiveLines[0] || explicitDefinitions[0] || generalDefinitions[0] || ""
+      : explicitDefinitions[0] ||
+        substantiveLines.find(
+          (l) =>
+            l.length <= 240 &&
+            (l.includes(" is a ") ||
+              l.includes(" is an ") ||
+              l.includes(" refers to ") ||
+              l.includes(" situation where ") ||
+              l.includes(" same class") ||
+              l.includes("Encloses"))
+        ) ||
+        generalDefinitions[0] ||
+        sentences[0] ||
+        substantiveLines[0] ||
+        "";
+
+    if (primaryDef) {
+      answerParagraphs.push(primaryDef);
     }
 
-    definition = definition.replace(/[:\-–—\s\d\.]+$/, "").trim();
-    if (!definition.endsWith(".") && !definition.endsWith("!") && !definition.endsWith("?")) {
-      definition += ".";
+    if (isComparison && substantiveLines.length >= 2) {
+      const secondSide = substantiveLines.find(
+        (l) => l !== primaryDef && !primaryDef.toLowerCase().includes(l.toLowerCase().slice(0, 30))
+      );
+      if (secondSide) {
+        answerParagraphs.push(secondSide);
+      }
+    } else {
+      const secondDef =
+        explicitDefinitions[1] ||
+        mechanismSentences.find((m) => m !== primaryDef) ||
+        generalDefinitions.find((g) => g !== primaryDef) ||
+        sentences[1];
+      if (
+        secondDef &&
+        secondDef.toLowerCase() !== primaryDef.toLowerCase() &&
+        !primaryDef.toLowerCase().includes(secondDef.toLowerCase().slice(0, 30))
+      ) {
+        answerParagraphs.push(secondDef);
+      }
     }
+
+    let definition = answerParagraphs
+      .map((p) => {
+        const trimmed = p.replace(/[:\-–—\s]+$/, "").trim();
+        return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+      })
+      .join("\n\n");
 
     if (definition.length < 35) {
-      definition = `${cleanTitle} is a core foundational unit in this syllabus. It establishes the architectural principles, operational mechanisms, and implementation standards required for high-yield exam success and robust software execution.`;
+      definition = `${cleanTitle} is a core foundational topic in this syllabus that defines essential architecture, execution rules, and design principles required for GTU exam answers.`;
     }
 
-    const diagram = generateDynamicDiagram(cleanTitle, key_points, cleanBodyText);
-    const examples = generateDynamicExamples(cleanTitle, cleanBodyText);
+    // Build crisp, complete, non-redundant key points (3-5 full sentences, never code fragments)
+    const primaryFirstSentence = (answerParagraphs[0] || "").toLowerCase().slice(0, 40);
+    let key_points = substantiveLines
+      .filter(
+        (l) =>
+          l.length > 22 &&
+          !l.toLowerCase().startsWith(primaryFirstSentence) &&
+          !/[{}]|;\s*(?:\/\/|$)|msg\.sender|address\(/i.test(l)
+      )
+      .slice(0, 4);
+    if (key_points.length < 2) {
+      key_points = substantiveLines
+        .filter((l) => !/[{}]|;\s*(?:\/\/|$)|msg\.sender/i.test(l))
+        .slice(0, 4);
+    }
+    if (key_points.length === 0) {
+      key_points = [answerParagraphs[0] || definition];
+    }
 
-    // Look for code, formula, or algorithmic rule snippet
-    let formula_or_code: string | null = null;
-    const codeLine = sec.body.find(
-      (b) =>
-        b.includes("=") ||
-        b.includes("->") ||
-        b.includes("{") ||
-        b.includes("}") ||
-        b.includes("()") ||
-        b.includes("SELECT") ||
-        b.includes("formula")
+    // Extracted or word-safe generated diagram
+    const extractedDiagram =
+      diagramLines.length >= 2 && diagramLines.length <= 14 ? diagramLines.join("\n") : undefined;
+    const diagram = generateDynamicDiagram(cleanTitle, key_points, cleanBodyText, extractedDiagram);
+
+    // Real-world examples grounded in the section + examples block
+    const examples = generateDynamicExamples(
+      cleanTitle,
+      [...exampleLines, ...substantiveLines].join("\n")
     );
-    if (codeLine && codeLine.length > 8 && codeLine.length < 120) {
-      formula_or_code = `// High-Yield Formula / Code Signature:\n${codeLine.trim()}`;
+
+    // Extract clean multi-line code or formula (never matching prose)
+    let formula_or_code: string | null = null;
+    const formulaMatch = substantiveLines.find((l) =>
+      /(?:^Formula:|Need\[i,\s*j\]|cost\s*=|Transaction fee\s*=|n\s*>=\s*3f\s*\+\s*1|x\s*\*\s*y\s*=\s*k)/i.test(
+        l
+      )
+    );
+    if (codeLines.length >= 2) {
+      formula_or_code = codeLines.slice(0, 12).join("\n");
+    } else if (formulaMatch) {
+      formula_or_code = `// High-Yield Exam Formula:\n${formulaMatch}`;
     }
+
+    // Specific memory trick (no redundant "Memory Trick:" prefix since UI header shows it)
+    const cleanTopicShort = cleanTitle.replace(/^(?:unit|chapter)\s*\d+[:\s]*/i, "").trim();
+    let remember_this = "";
+    if (cleanTitle.toLowerCase().includes("coffman")) {
+      remember_this = "MHNC — Mutual Exclusion, Hold & Wait, No Preemption, Circular Wait (all 4 must hold simultaneously for deadlock).";
+    } else if (cleanTitle.toLowerCase().includes("overload") && cleanTitle.toLowerCase().includes("overrid")) {
+      remember_this = "OverLOAD = same class, different parameter list (Compile-time). OverRIDE = child class, exact same signature (Runtime).";
+    } else if (cleanTitle.toLowerCase().includes("design thinking")) {
+      remember_this = "E-D-I-P-T: Empathize → Define → Ideate → Prototype → Test (and Say-Think-Do-Feel for Empathy Mapping).";
+    } else if (formulaMatch && formulaMatch.length <= 95) {
+      remember_this = `Lock in the exact formula first: ${formulaMatch}`;
+    } else if (key_points.length >= 2) {
+      const k1 = fitLabelWordSafe(key_points[0], 55);
+      const k2 = fitLabelWordSafe(key_points[1], 55);
+      remember_this = `Anchor "${cleanTopicShort}" on 2 pillars: (1) ${k1} • (2) ${k2}.`;
+    } else {
+      remember_this = `Summarize "${cleanTopicShort}" in 3 parts on your answer sheet: Definition + Neat Diagram + 1 Real Example.`;
+    }
+
+    // Specific reality check (no redundant "Reality Check:" prefix since UI header shows it)
+    const lowerTitle = cleanTitle.toLowerCase();
+    const lowerAll = `${lowerTitle} ${cleanBodyText.toLowerCase()}`;
+    let reality_check = "";
+    if (lowerTitle.includes("utxo") || lowerTitle.includes("bitcoin") || lowerTitle.includes("hash") || lowerTitle.includes("decentralization")) {
+      reality_check = "Cryptographic hashes and signed transactions run behind every TLS handshake, Git commit, and blockchain explorer in real-world engineering.";
+    } else if (lowerTitle.includes("ethereum") || lowerAll.includes("solidity") || lowerAll.includes("re-entrancy")) {
+      reality_check = "Smart contracts are immutable once deployed on Ethereum — missing Checks-Effects-Interactions or ReentrancyGuard has caused multi-million-dollar exploits.";
+    } else if (lowerTitle.includes("enterprise") || lowerAll.includes("hyperledger") || lowerAll.includes("chaincode")) {
+      reality_check = "Enterprise blockchains like Hyperledger Fabric focus on private channels, MSP identities, and audit trails rather than public cryptocurrencies.";
+    } else if (lowerTitle.includes("deadlock") || lowerTitle.includes("banker") || lowerTitle.includes("scheduling")) {
+      reality_check = "Modern databases (PostgreSQL, MySQL) use lock-timeout and wait-for-graph deadlock detection because Banker's algorithm requires knowing max future resource needs upfront.";
+    } else if (lowerTitle.includes("overload") || lowerTitle.includes("overrid") || lowerTitle.includes("exception") || /\bjava\b/.test(lowerTitle)) {
+      reality_check = "In production Java backends (Spring Boot), clean exception handling with try-with-resources and custom exceptions prevents silent failures and resource leaks.";
+    } else if (lowerAll.includes("ai ") || lowerAll.includes("llm") || lowerAll.includes("design thinking")) {
+      reality_check = "Production AI products spend ~80% of engineering effort on data pipelines, guardrails, UX error handling, and token cost control — not just the model.";
+    } else {
+      reality_check =
+        mechanismSentences[0] ||
+        `In real production systems, engineers apply ${cleanTopicShort} to balance correctness, scalability, and maintainability.`;
+    }
+
+    // Specific exam tip from notes if present, otherwise structured GTU paper advice
+    let exam_tip = "";
+    if (examTipLines.length > 0) {
+      exam_tip = examTipLines.slice(0, 2).join("\n• ");
+      if (examTipLines.length > 1) exam_tip = `Likely GTU Focus:\n• ${exam_tip}`;
+    } else if (isComparison) {
+      exam_tip = `Draw a neat 2-column comparison table (4–5 points) plus 1 example for ${cleanTopicShort} — GTU awards full marks for side-by-side differences.`;
+    } else if (formula_or_code) {
+      exam_tip = `Write the exact syntax/formula cleanly and trace 1 sample input/output step-by-step — GTU reserves 4–7 Apply marks for working snippets on ${cleanTopicShort}.`;
+    } else {
+      exam_tip = `Start with the textbook definition of ${cleanTopicShort}, draw a labeled block/flow diagram, and list 3–4 bulleted points for full GTU marks.`;
+    }
+
+    const bestSourceQuote =
+      explicitDefinitions[0] ||
+      generalDefinitions[0] ||
+      substantiveLines[0] ||
+      cleanTitle;
 
     const importance = (idx === 0 ? 5 : idx === 1 ? 5 : ((4 - (idx % 2)) as 3 | 4)) as 3 | 4 | 5;
     const gtuYieldLabel =
@@ -678,12 +1250,12 @@ export function extractBookOrSyllabusTopics(
       definition,
       diagram,
       examples,
-      key_points: key_points.length > 0 ? key_points : [definition],
+      key_points,
       formula_or_code,
-      remember_this: `Memory Trick: Connect ${cleanTitle} directly to real-world industrial software workflows and clear exam diagrams.`,
-      reality_check: `Reality Check: In production IT systems, failing to properly configure and handle ${cleanTitle} leads to performance bottlenecks, security vulnerabilities, or operational failure.`,
-      exam_tip: `GTU frequently asks for complete definitions, layered block diagrams, and real-life examples on ${cleanTitle}.`,
-      source_quote: sec.body[0] || cleanTitle,
+      remember_this,
+      reality_check,
+      exam_tip,
+      source_quote: bestSourceQuote,
     };
   });
 
@@ -709,10 +1281,11 @@ Grounding: STRICTLY base all content on the provided study notes.
 CRITICAL REQUIREMENTS FOR TOPICS:
 1. ONLY extract curriculum Units, Chapters, and key technical concepts.
 2. NEVER include term dates, exam dates, circular numbers, credit schemes, or university administrative headers as topics.
-3. "definition": Provide a complete, authoritative exam-ready answer defining the concept thoroughly, what it is, how it works, and why it is important (not just a 1-sentence stub).
-4. "diagram": Provide a clear, clean ASCII architecture diagram or workflow flowchart illustrating the structure using boxes (┌─┐, │, └─┘) and arrows (──>, ▼).
-5. "examples": Provide an array of 2 to 3 concrete, real-world examples and practical applications (e.g. real software, production systems).
-6. "key_points": Provide 3 to 5 punchy points for full marks.
+3. "definition": Provide a well-formatted, exam-ready student answer (2 short paragraphs separated by \\n\\n: core definition first, then mechanism/key distinction). Never paste raw tables or broken line wraps.
+4. "diagram": Provide a clear, clean ASCII architecture diagram or workflow flowchart illustrating the structure using boxes (┌─┐, │, └─┘) and arrows (──>, ▼) without cutting words mid-word.
+5. "examples": Provide an array of 2 to 3 concrete, real-world examples and practical applications (no leading bullets or exam questions).
+6. "key_points": Provide 3 to 5 complete, self-contained sentences for scoring full GTU marks (no bare headings or truncated fragments).
+7. "remember_this" & "reality_check": Write directly without repeating "Memory Trick:" or "Reality Check:" prefixes.
 
 You must output valid, pure JSON without extra markdown explanations.`;
 
@@ -744,13 +1317,9 @@ export async function runGeminiSprintPipeline(
 
   try {
     const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({
-      model: "gemini-1.5-flash",
-      generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0.2,
-      },
-    });
+    const candidateModels = ["gemini-2.5-flash", "gemini-2.0-flash"];
+    let parsed: any = null;
+    let lastErr: unknown = null;
 
     let topicTargetCount = 4;
     let questionTargetCount = 5;
@@ -825,15 +1394,30 @@ JSON RESPONSE SCHEMA:
   ]
 }`;
 
-    const response = await model.generateContent(prompt);
-    const text = response.response.text();
-    const parsed = extractAndParseJSON(text);
+    for (const modelName of candidateModels) {
+      try {
+        const model = genAI.getGenerativeModel({
+          model: modelName,
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.2,
+          },
+        });
+        const response = await model.generateContent(prompt);
+        const text = response.response.text();
+        parsed = extractAndParseJSON(text);
+        if (parsed && Array.isArray(parsed.topics) && parsed.topics.length > 0) {
+          break;
+        }
+      } catch (err) {
+        lastErr = err;
+      }
+    }
 
     if (
       parsed &&
       Array.isArray(parsed.topics) &&
-      parsed.topics.length > 0 &&
-      Array.isArray(parsed.questions)
+      parsed.topics.length > 0
     ) {
       const topics: RevisionTopic[] = parsed.topics.map((t: any, i: number) => ({
         ...t,
@@ -845,17 +1429,27 @@ JSON RESPONSE SCHEMA:
         key_points: Array.isArray(t.key_points) ? t.key_points : [t.definition || ""],
       }));
 
-      const questions: QuizQuestion[] = parsed.questions.map((q: any, i: number) => ({
-        ...q,
-        id: q.id || `q-${i + 1}`,
-        answerIndex: typeof q.answerIndex === "number" ? q.answerIndex : 0,
-        options: Array.isArray(q.options) && q.options.length === 4 ? q.options : ["Option A", "Option B", "Option C", "Option D"],
-      }));
+      const rawQuestions = Array.isArray(parsed.questions) ? parsed.questions : [];
+      const questions: QuizQuestion[] =
+        rawQuestions.length > 0
+          ? rawQuestions.map((q: any, i: number) => ({
+              ...q,
+              id: q.id || `q-${i + 1}`,
+              answerIndex:
+                typeof q.answerIndex === "number" && Number.isFinite(q.answerIndex)
+                  ? Math.min(3, Math.max(0, Math.floor(q.answerIndex)))
+                  : 0,
+              options:
+                Array.isArray(q.options) && q.options.length === 4
+                  ? q.options
+                  : ["Option A", "Option B", "Option C", "Option D"],
+            }))
+          : generateAccurateQuestions(topics, []);
 
       return { topics, questions, isFallback: false };
     }
 
-    throw new Error("Invalid structure returned by external service");
+    throw lastErr || new Error("Invalid structure returned by external service");
   } catch (error) {
     console.warn("External pipeline bypassed, running native high-speed engine:", error);
     return extractBookOrSyllabusTopics(params.rawMaterial, params.durationMinutes, params.syllabusOrMarks);

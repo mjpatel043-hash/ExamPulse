@@ -1,14 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { playClockTick, toggleAudioMute, getAudioMuted } from "@/lib/audio";
 
 interface HeroStopwatchProps {
   totalMinutes: number;
   onTimeUp?: () => void;
   onJumpToQuiz: () => void;
-  isPaused?: boolean;
-  onTogglePause?: () => void;
 }
 
 export const HeroStopwatch: React.FC<HeroStopwatchProps> = ({
@@ -16,40 +14,54 @@ export const HeroStopwatch: React.FC<HeroStopwatchProps> = ({
   onTimeUp,
   onJumpToQuiz,
 }) => {
-  const totalSeconds = totalMinutes * 60;
+  const totalSeconds = Math.max(1, Math.round(totalMinutes * 60));
   const [secondsRemaining, setSecondsRemaining] = useState(totalSeconds);
   const [isActive, setIsActive] = useState(true);
-  const [isMuted, setIsMuted] = useState(getAudioMuted());
+  const [isMuted, setIsMuted] = useState(false);
+
+  const onTimeUpRef = useRef(onTimeUp);
+  const hasTriggeredTimeUpRef = useRef(false);
+
+  useEffect(() => {
+    onTimeUpRef.current = onTimeUp;
+  }, [onTimeUp]);
+
+  useEffect(() => {
+    setIsMuted(getAudioMuted());
+  }, []);
 
   // Sync if totalMinutes changes
   useEffect(() => {
-    setSecondsRemaining(totalMinutes * 60);
+    setSecondsRemaining(Math.max(1, Math.round(totalMinutes * 60)));
     setIsActive(true);
+    hasTriggeredTimeUpRef.current = false;
   }, [totalMinutes]);
 
+  // Run single stable 1-second interval while active
   useEffect(() => {
-    if (!isActive || secondsRemaining <= 0) {
-      if (secondsRemaining <= 0 && onTimeUp) {
-        onTimeUp();
-      }
-      return;
-    }
+    if (!isActive) return;
 
     const interval = setInterval(() => {
       setSecondsRemaining((prev) => {
         if (prev <= 1) {
-          clearInterval(interval);
-          if (onTimeUp) onTimeUp();
           return 0;
         }
-        // Play subtle mechanical tick if not muted
         playClockTick();
         return prev - 1;
       });
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isActive, secondsRemaining, onTimeUp]);
+  }, [isActive]);
+
+  // Trigger onTimeUp outside state updater exactly once when countdown hits 0
+  useEffect(() => {
+    if (secondsRemaining === 0 && !hasTriggeredTimeUpRef.current) {
+      hasTriggeredTimeUpRef.current = true;
+      setIsActive(false);
+      onTimeUpRef.current?.();
+    }
+  }, [secondsRemaining]);
 
   const handleToggleSound = () => {
     const next = toggleAudioMute();

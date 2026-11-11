@@ -173,7 +173,6 @@ export async function POST(req: NextRequest) {
           return NextResponse.json(
             {
               error: "Storage is not configured. Please check the server configuration.",
-              details: blobErr?.message,
             },
             { status: 500 }
           );
@@ -232,7 +231,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error: "Upload failed. Please try again.",
-        details: err?.message || String(err),
       },
       { status: 500 }
     );

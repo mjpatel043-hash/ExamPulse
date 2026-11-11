@@ -80,13 +80,22 @@ export const SprintTicketPicker: React.FC<SprintTicketPickerProps> = ({
       </div>
 
       {/* Chunky Tear-Off Tickets */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4" role="radiogroup" aria-label="Sprint Duration">
         {tickets.map((t) => {
           const isSelected = selectedDuration === t.duration;
           return (
             <div
               key={t.duration}
+              role="radio"
+              aria-checked={isSelected}
+              tabIndex={0}
               onClick={() => onSelectDuration(t.duration)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelectDuration(t.duration);
+                }
+              }}
               className={`relative cursor-pointer rounded border-2 transition-all select-none p-4 flex flex-col justify-between ${
                 isSelected
                   ? "border-ink bg-highlighter text-ink shadow-hard-lg scale-[1.02] rotate-[-0.5deg] dark:bg-[#223530] dark:border-chalkboard-yellow dark:text-chalkboard-white dark:ring-2 dark:ring-chalkboard-yellow/80"

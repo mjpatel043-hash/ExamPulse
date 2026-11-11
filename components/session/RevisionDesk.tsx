@@ -1,14 +1,14 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { RevisionTopic, SprintDuration } from "@/lib/types";
+import { RevisionTopic } from "@/lib/types";
 import { HeroStopwatch } from "./HeroStopwatch";
 import { TopicCard } from "./TopicCard";
 import { playCardSlide } from "@/lib/audio";
 
 interface RevisionDeskProps {
   topics: RevisionTopic[];
-  durationMinutes: SprintDuration;
+  durationMinutes: number;
   onStartQuiz: () => void;
   onToggleMastered: (topicId: string) => void;
 }
@@ -26,6 +26,10 @@ export const RevisionDesk: React.FC<RevisionDeskProps> = ({
   const touchStartX = useRef<number | null>(null);
   const touchEndX = useRef<number | null>(null);
 
+  useEffect(() => {
+    setCurrentCardIndex(0);
+  }, [topics]);
+
   const handleNextCard = () => {
     if (currentCardIndex < topics.length - 1) {
       playCardSlide();
@@ -42,14 +46,32 @@ export const RevisionDesk: React.FC<RevisionDeskProps> = ({
     }
   };
 
-  // Keyboard navigation: Left Arrow (←) = Prev, Right Arrow (→) = Next
+  // Keyboard navigation: Left Arrow (←) = Prev, Right Arrow (→) = Next (stops at last card)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (activeTab !== "deck") return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
       if (e.key === "ArrowLeft") {
-        handlePrevCard();
+        if (currentCardIndex > 0) {
+          playCardSlide();
+          setCurrentCardIndex((prev) => prev - 1);
+        }
       } else if (e.key === "ArrowRight") {
-        handleNextCard();
+        if (currentCardIndex < topics.length - 1) {
+          playCardSlide();
+          setCurrentCardIndex((prev) => prev + 1);
+        }
       }
     };
 

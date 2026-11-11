@@ -44,7 +44,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error: "Failed to generate sprint session. Please check your notes format and try again.",
-        details: err?.message || String(err),
       },
       { status: 500 }
     );

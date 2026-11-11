@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "SPRINT NOTES — Exam Night Revision Desk",
+  title: "EXAMPULSE — Exam Night Revision Desk",
   description:
     "Solo-student exam revision tool for GTU Diploma IT students. Sprints, index cards, strict source-grounded quizzes, and weak-topic revision.",
   icons: {

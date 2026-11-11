@@ -47,7 +47,11 @@ export const TopicCard: React.FC<TopicCardProps> = ({
     }
   };
 
-  // Stop audio if unmounting or switching
+  // Stop audio if unmounting or switching and keep isMastered synced
+  useEffect(() => {
+    setIsMastered(topic.isMastered || false);
+  }, [topic.isMastered]);
+
   useEffect(() => {
     return () => {
       stopSpeaking();
@@ -129,7 +133,7 @@ export const TopicCard: React.FC<TopicCardProps> = ({
         <span className="text-[10px] font-mono uppercase font-bold text-ink-faded dark:text-chalkboard-yellow block mb-1">
           📖 Complete Answer & Definition
         </span>
-        <p className="font-sans text-sm sm:text-base font-medium text-ink dark:text-chalkboard-white leading-relaxed">
+        <p className="font-sans text-sm sm:text-base font-medium text-ink dark:text-chalkboard-white leading-relaxed whitespace-pre-line">
           {topic.definition}
         </p>
       </div>
@@ -245,7 +249,7 @@ export const TopicCard: React.FC<TopicCardProps> = ({
             <span>✍️</span>
             <span>Teacher&apos;s Exam Tip:</span>
           </div>
-          <p className="text-xs sm:text-sm font-sans text-redpen-dark dark:text-chalkboard-white font-medium mt-0.5 leading-relaxed">
+          <p className="text-xs sm:text-sm font-sans text-redpen-dark dark:text-chalkboard-white font-medium mt-0.5 leading-relaxed whitespace-pre-line">
             {topic.exam_tip}
           </p>
         </div>

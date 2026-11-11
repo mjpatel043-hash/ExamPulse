@@ -64,6 +64,12 @@ const config: Config = {
         "hard-chalk": "3px 3px 0px rgba(0,0,0,0.5)",
         "hard-chalk-lg": "5px 5px 0px rgba(0,0,0,0.6)",
       },
+      borderWidth: {
+        3: "3px",
+      },
+      backdropBlur: {
+        xs: "2px",
+      },
     },
   },
   plugins: [],

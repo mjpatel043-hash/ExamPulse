@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { getStoredApiKey, setStoredApiKey } from "@/lib/storage";
 
 interface NotebookHeaderProps {
   theme: "notebook" | "chalkboard";
   onToggleTheme: () => void;
   onResetDesk: () => void;
+  onGoHome?: () => void;
   hasActiveSession: boolean;
   onOpenSettings?: () => void;
 }
@@ -15,6 +16,7 @@ export const NotebookHeader: React.FC<NotebookHeaderProps> = ({
   theme,
   onToggleTheme,
   onResetDesk,
+  onGoHome,
   hasActiveSession,
 }) => {
   const [showSettings, setShowSettings] = useState(false);
@@ -23,9 +25,31 @@ export const NotebookHeader: React.FC<NotebookHeaderProps> = ({
   const [copiedLocal, setCopiedLocal] = useState(false);
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [savedKeyMsg, setSavedKeyMsg] = useState("");
+  const [currentOrigin, setCurrentOrigin] = useState("https://exampulse-ten.vercel.app");
 
-  const publicUrl = "https://framework-sizes-euros-became.trycloudflare.com";
-  const localUrl = "http://192.168.0.170:3000";
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location?.origin) {
+      setCurrentOrigin(window.location.origin);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!showPhoneModal && !showSettings) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowPhoneModal(false);
+        setShowSettings(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showPhoneModal, showSettings]);
+
+  const isLocalOrigin = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.)/i.test(
+    currentOrigin
+  );
+  const publicUrl = isLocalOrigin ? "https://exampulse-ten.vercel.app" : currentOrigin;
+  const localUrl = currentOrigin;
 
   const handleOpenSettings = () => {
     const existing = getStoredApiKey() || "";
@@ -44,15 +68,19 @@ export const NotebookHeader: React.FC<NotebookHeaderProps> = ({
   };
 
   const handleCopy = (url: string, isPublic: boolean) => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(url);
-      if (isPublic) {
-        setCopiedPublic(true);
-        setTimeout(() => setCopiedPublic(false), 2000);
-      } else {
-        setCopiedLocal(true);
-        setTimeout(() => setCopiedLocal(false), 2000);
-      }
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(url)
+        .then(() => {
+          if (isPublic) {
+            setCopiedPublic(true);
+            setTimeout(() => setCopiedPublic(false), 2000);
+          } else {
+            setCopiedLocal(true);
+            setTimeout(() => setCopiedLocal(false), 2000);
+          }
+        })
+        .catch(() => {});
     }
   };
 
@@ -60,7 +88,10 @@ export const NotebookHeader: React.FC<NotebookHeaderProps> = ({
     <header className="relative border-b-2 border-ink/80 bg-paper-100/90 dark:bg-chalkboard-surface/90 backdrop-blur-sm z-30 transition-colors no-print">
       <div className="max-w-5xl mx-auto px-4 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-3">
         {/* Brand / Logo */}
-        <div className="flex items-center gap-2 sm:gap-3 cursor-pointer" onClick={onResetDesk}>
+        <div
+          className="flex items-center gap-2 sm:gap-3 cursor-pointer"
+          onClick={onGoHome || onResetDesk}
+        >
           <div className="w-10 h-10 rounded-sm bg-highlighter flex items-center justify-center border-2 border-ink shadow-hard-sm text-xl font-mono font-bold rotate-[-2deg]">
             📝
           </div>
@@ -133,8 +164,14 @@ export const NotebookHeader: React.FC<NotebookHeaderProps> = ({
 
       {/* Phone Link Modal */}
       {showPhoneModal && (
-        <div className="fixed inset-0 bg-ink/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-deal">
-          <div className="bg-paper-100 dark:bg-chalkboard-surface border-2 border-ink dark:border-chalkboard-border p-6 rounded-md shadow-hard max-w-md w-full relative">
+        <div
+          className="fixed inset-0 bg-ink/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-deal"
+          onClick={() => setShowPhoneModal(false)}
+        >
+          <div
+            className="bg-paper-100 dark:bg-chalkboard-surface border-2 border-ink dark:border-chalkboard-border p-6 rounded-md shadow-hard max-w-md w-full relative"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between mb-2">
               <h3 className="font-serif text-xl font-bold text-ink dark:text-chalkboard-white flex items-center gap-2">
                 <span>📱</span>
@@ -213,13 +250,19 @@ export const NotebookHeader: React.FC<NotebookHeaderProps> = ({
 
       {/* Settings Modal */}
       {showSettings && (
-        <div className="fixed inset-0 bg-ink/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-paper-100 dark:bg-chalkboard-surface border-2 border-ink dark:border-chalkboard-border p-6 rounded-md shadow-hard max-w-md w-full relative">
+        <div
+          className="fixed inset-0 bg-ink/40 backdrop-blur-xs flex items-center justify-center p-4 z-50"
+          onClick={() => setShowSettings(false)}
+        >
+          <div
+            className="bg-paper-100 dark:bg-chalkboard-surface border-2 border-ink dark:border-chalkboard-border p-6 rounded-md shadow-hard max-w-md w-full relative"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 className="font-serif text-xl font-bold text-ink dark:text-chalkboard-white mb-2">
               Desk Settings & Optional API Key
             </h3>
             <p className="text-xs font-sans text-ink-faded dark:text-chalkboard-dim mb-4 leading-relaxed">
-              Sprint Notes works out-of-the-box with our high-speed built-in syllabus and textbook extraction engine. You do not need any external account or key. If you have a custom key you wish to connect, you can enter it below.
+              ExamPulse works out-of-the-box with our high-speed built-in syllabus and textbook extraction engine. You do not need any external account or key. If you have a custom key you wish to connect, you can enter it below.
             </p>
 
             <input
