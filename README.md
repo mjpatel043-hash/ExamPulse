@@ -121,15 +121,7 @@ npm run build
 npm start
 ```
 
----
 
-## 🌐 Deploy to Vercel (Free 24/7 Hosting)
-
-1. Fork or push this repository to your GitHub account: `https://github.com/mjpatel043-hash/ExamPulse`
-2. Go to [vercel.com](https://vercel.com) and log in with GitHub.
-3. Click **"New Project"** and select **`ExamPulse`**.
-4. Click **"Deploy"**!
-5. Your app is live 24/7 on Vercel: [https://exampulse-ten.vercel.app](https://exampulse-ten.vercel.app)
 
 ---
 
